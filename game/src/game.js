@@ -133,10 +133,10 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
       tide.markDirty();
       say(
         count >= WORLD.pearls
-          ? 'The Tide Bell wakes.'
+          ? 'The Tide Bell rings!'
           : fell > 0
-            ? `Pearl ${count} of ${WORLD.pearls} — the sea falls ${fell} m`
-            : `Pearl ${count} of ${WORLD.pearls} — the sea stalls for ${spare * WORLD.pearlDelay} s`,
+            ? 'Pearl found! The tide falls back.'
+            : `Pearl found! The sea stalls for ${spare * WORLD.pearlDelay} s.`,
       );
       target = null;
       outline.visible = false;
@@ -199,7 +199,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
   function update(dt, player, headWet) {
     clock += dt;
     tide.update(dt);
-    if (tide.rose) say(`The sea rises to ${tide.target} m`);
+    if (tide.rose) say(`The sea rises — ${tide.target} m`);
 
     if (tide.version !== maskVersion) {
       maskVersion = tide.version;
@@ -220,7 +220,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
         score.addCoral(1);
       }
       tide.markDirty();
-      say(grown.length > 1 ? 'The reef takes hold' : 'Coral blooms');
+      say(grown.length > 1 ? `${grown.length} blocks turned to coral.` : 'Your wall turned to coral.');
     }
 
     flush();

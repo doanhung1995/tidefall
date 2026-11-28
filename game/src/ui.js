@@ -177,7 +177,7 @@ export function createUI(atlas, { onStart, onRestart }) {
       toast.textContent = text;
       toast.classList.add('on');
       window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => toast.classList.remove('on'), 1900);
+      toastTimer = window.setTimeout(() => toast.classList.remove('on'), 2600);
     },
   };
 }
