@@ -27,16 +27,16 @@ export function createRules({ tide, score }) {
 
   /** Mine a pearl: bag it, drop the sea two blocks, and wake the bell on the sixth. */
   function collectPearl() {
-    if (state !== 'playing') return pearls;
+    if (state !== 'playing') return { count: pearls, fell: 0, spare: 0 };
     pearls += 1;
     score.addPearl();
-    tide.pushBack(WORLD.pearlPush);
+    const push = tide.pushBack(WORLD.pearlPush);
     if (pearls >= WORLD.pearls) {
       state = 'won';
       score.finish();
       lastEvent = 'won';
     }
-    return pearls;
+    return { count: pearls, ...push };
   }
 
   return {

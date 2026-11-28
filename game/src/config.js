@@ -11,6 +11,7 @@ export const WORLD = {
   minRiseSeconds: 9, // the sea never waits less than this
   seaFloor: 2,       // the lowest a pearl can push the water to
   pearlPush: 2,      // blocks a pearl pushes the sea down
+  pearlDelay: 8,     // seconds the sea stalls for each block it cannot give back
   pearls: 6,
 };
 

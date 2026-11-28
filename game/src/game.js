@@ -128,13 +128,15 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
     if (def?.pearl) {
       world.set(x, y, z, AIR);
       touch(x, z);
-      const count = rules.collectPearl();
+      const { count, fell, spare } = rules.collectPearl();
       beacons.hide(x, z);
       tide.markDirty();
       say(
         count >= WORLD.pearls
           ? 'The Tide Bell wakes.'
-          : `Pearl ${count} of ${WORLD.pearls} — the sea falls ${WORLD.pearlPush} m`,
+          : fell > 0
+            ? `Pearl ${count} of ${WORLD.pearls} — the sea falls ${fell} m`
+            : `Pearl ${count} of ${WORLD.pearls} — the sea stalls for ${spare * WORLD.pearlDelay} s`,
       );
       target = null;
       outline.visible = false;

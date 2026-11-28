@@ -101,13 +101,20 @@ export function createTide(world) {
     if (dirty || sinceWet > 0.6) rebuildWet();
   }
 
-  /** A pearl pulls the sea back down and buys the diver a little more time. */
+  /**
+   * A pearl pulls the sea back down and buys the diver more time. Near the floor the sea cannot give
+   * the blocks back, so whatever it cannot absorb becomes a stall on the next rise instead: every
+   * pearl visibly costs the sea something.
+   */
   function pushBack(blocks) {
+    const before = target;
     target = Math.max(WORLD.seaFloor, target - blocks);
-    rises = Math.max(0, rises - blocks);
-    nextIn = delayFor(rises);
+    const fell = Math.max(0, before - target);
+    const spare = Math.max(0, blocks - fell);
+    rises = Math.max(0, rises - fell);
+    nextIn = delayFor(rises) + spare * WORLD.pearlDelay;
     dirty = true;
-    return target;
+    return { fell, spare };
   }
 
   /** A staging hook: put the sea at a height, as if the run had already reached it. */
