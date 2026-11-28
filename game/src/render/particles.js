@@ -103,6 +103,7 @@ export function createParticles(scene, capacity = 900) {
       drag[slot] = wobble;
     }
     live = 1;
+    geometry.attributes.color.needsUpdate = true;
     geometry.attributes.aSize.needsUpdate = true;
     geometry.attributes.aFade.needsUpdate = true;
   }
