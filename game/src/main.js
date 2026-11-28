@@ -1,90 +1,83 @@
-// Boot and the one loop: input is read every frame, the game advances in fixed 1/60 s steps and the
-// renderer paints what is there. Title, play, paused, won and lost screens.
-//
-// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages that scene instead of running
-// the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, STEP, VIEW } from './config.js';
-import { createRandom } from './random.js';
-import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer } from './render.js';
-import { stageShot } from './shots.js';
+// Boot and the one loop. Builds the island from its seed, wires the renderer, controls, game and
+// HUD together, and drives fixed-size frames: read input, move the body, break or place the block
+// under the crosshair, climb the tide, paint. The title card stays up (and the island keeps
+// breathing behind it) until the player clicks in.
 
-const MAX_FRAME = 0.25;
+import { WORLD } from './config.js';
+import { createGame } from './game.js';
+import { createPlayer, updatePlayer } from './player/physics.js';
+import { createControls } from './player/controls.js';
+import { createScene } from './render/scene.js';
+import { createBlockAtlas } from './render/textures.js';
+import { createUI } from './ui.js';
+import { generateIsland } from './world/terrain.js';
+
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+const seed = Number.isInteger(seedParam) ? seedParam : 20261128;
 
 const canvas = document.getElementById('game');
-const game = createGame(createRandom(seed));
-const renderer = createRenderer(canvas);
+const { world, spawn } = generateIsland(seed, WORLD.size, WORLD.height, WORLD.seaLevel);
+const { renderer, scene, camera, water, sky } = createScene(canvas, WORLD.size);
+const atlas = createBlockAtlas();
+const player = createPlayer(spawn);
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
+let playing = false;
+let lastTime = performance.now();
 
-function runShot(name) {
-  const best = stageShot(name, game);
-  const mouse = { x: VIEW.width / 2 + 40, y: VIEW.height / 2 + 30 };
-  let painted = 0;
-  function paint() {
-    renderer.draw(game, mouse, best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
-}
+const controls = createControls(canvas, camera, {
+  onLockChange(locked) {
+    playing = locked;
+    if (locked) ui.hideOverlay();
+    else ui.showPause();
+  },
+});
 
-function runGame() {
-  const input = createInput(canvas, VIEW);
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
+const ui = createUI(atlas, () => controls.lock());
+const game = createGame({ world, spawn, scene, camera, atlas });
 
-  function finish() {
-    if (game.run.mode === MODE_WON && (best === 0 || game.run.time < best)) {
-      best = Math.floor(game.run.time);
-      try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-      } catch {
-        // Storage can be off: the best time then lasts this visit only.
-      }
-    }
-  }
+document.getElementById('overlay').addEventListener('click', (event) => {
+  if (event.target.closest('button')) return;
+  if (!controls.isLocked()) controls.lock();
+});
 
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const actions = input.takeActions();
-    const { run } = game;
-    if (actions & ACTION_CONFIRM && (run.mode === MODE_TITLE || run.mode === MODE_WON || run.mode === MODE_LOST)) {
-      game.reset();
-      run.mode = MODE_PLAY;
-      input.takeClicks();
-    } else if (actions & ACTION_PAUSE && run.mode === MODE_PLAY) run.mode = MODE_PAUSED;
-    else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && run.mode === MODE_PAUSED) run.mode = MODE_PLAY;
-    while (accumulator >= STEP) {
-      const clicks = input.takeClicks();
-      const before = run.mode;
-      game.step(STEP, { move: input.move(), jump: input.jump(), slot: input.takeSlot(), dig: clicks.dig, place: clicks.place, mouse: input.mouse });
-      if (before === MODE_PLAY && run.mode !== MODE_PLAY && run.mode !== MODE_PAUSED) finish();
-      accumulator -= STEP;
-    }
-    renderer.draw(game, input.mouse, best);
-  }
+// A handle for the console and screenshot staging; the game plays without it.
+window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn };
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
-  });
+ui.showTitle();
+ui.setHotbar(game.inventory, game.selected);
+ui.setTide(game.seaLevel);
+camera.position.set(player.x, player.y + player.eye, player.z);
+controls.setLook(Math.PI, -0.16);
+sky.position.copy(camera.position);
+
+function frame(now) {
   requestAnimationFrame(frame);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  const action = controls.take();
+
+  if (playing) {
+    game.selectSlot(action.slotPick);
+    game.cycleSlot(action.slotStep);
+    updatePlayer(world, player, dt, action.move, action.jump);
+    camera.position.set(player.x, player.y + player.eye, player.z);
+    game.update(dt, player);
+    if (action.breaks > 0) game.breakBlock();
+    if (action.places > 0) game.placeBlock(player);
+  } else {
+    // The sea keeps moving behind the title card, so the island never looks frozen.
+    water.material.uniforms.uTime.value += dt * 0.6;
+  }
+
+  sky.position.copy(camera.position);
+  const underwater = camera.position.y < game.seaLevel;
+  ui.setUnderwater(underwater);
+  ui.setHotbar(game.inventory, game.selected);
+  ui.setTide(game.seaLevel);
+  ui.toast(game.takeMessage());
+
+  renderer.render(scene, camera);
 }
 
-if (shot) runShot(shot);
-else runGame();
+requestAnimationFrame(frame);

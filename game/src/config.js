@@ -1,43 +1,35 @@
-// Every tuning number of Pocket Quarry in one place: the world's size, the blocks, the player's
-// body and speed, and how far it reaches. Tiles are the unit of length; seconds the unit of time.
+// Numbers the whole engine agrees on: the island's size, the sea it sits in, and how the
+// body that walks it moves. Kept in one file so tuning one thing never means hunting it down.
 
-/** The fixed simulation step, in seconds. */
-export const STEP = 1 / 60;
-/** The drawing surface, in pixels; the canvas is scaled to the window. */
-export const VIEW = { width: 1280, height: 720 };
-/** One tile on screen, in pixels. */
-export const TILE = 32;
-/** The world, in tiles. */
-export const WORLD = { width: 72, height: 44, surface: 14 };
-/** How many gems a world hides, and how many lava pools lie at its bottom. */
-export const GEMS = 6;
-export const LAVA_POOLS = 4;
-/** Every this many seconds each loose block with air under it falls one tile: the twist. */
-export const FALL_EVERY = 0.12;
+export const WORLD = {
+  size: 96,          // blocks on a side
+  height: 64,        // vertical blocks stored per column
+  chunk: 16,         // blocks on a chunk's side
+  seaLevel: 14,      // the tide's starting height
+  tideRate: 0.012,   // blocks the sea climbs per second
+  tideCeiling: 34,   // where the climb stops for now
+};
 
-export const AIR = 0;
-export const GRASS = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const SAND = 4;
-export const GEM = 5;
-export const LAVA = 6;
-export const BEDROCK = 7;
+export const PLAYER = {
+  width: 0.62,
+  height: 1.8,
+  eyeHeight: 1.62,
+  walkSpeed: 4.6,
+  sprintSpeed: 7.2,
+  jumpSpeed: 8.4,
+  gravity: 26,
+  reach: 6,
+  spawnClear: 6,
+};
 
-/** Each block kind: its name, its flat colour, whether it is solid, and whether it falls when nothing holds it. */
-export const BLOCKS = [
-  { name: 'Air', color: null, solid: false, loose: false },
-  { name: 'Grass', color: '#4f9a3a', solid: true, loose: false },
-  { name: 'Dirt', color: '#8a5a36', solid: true, loose: false },
-  { name: 'Stone', color: '#7b7f87', solid: true, loose: false },
-  { name: 'Sand', color: '#d8c27a', solid: true, loose: true },
-  { name: 'Gem', color: '#43d1e0', solid: true, loose: false },
-  { name: 'Lava', color: '#e2541c', solid: false, loose: false },
-  { name: 'Bedrock', color: '#2c2d33', solid: true, loose: false },
-];
+export const RENDER = {
+  fogNear: 58,
+  fogFar: 165,
+  fov: 74,
+  skyTop: 0x2d7f9c,
+  skyHorizon: 0xd7ece7,
+  fogColor: 0xbfe0dc,
+};
 
-/** The blocks the player can place, in hotbar order (keys 1 to 3); grass digs out as dirt. */
-export const HOTBAR = [DIRT, SAND, STONE];
-
-export const PLAYER = { width: 0.75, height: 1.7, speed: 6, jump: 11.5, gravity: 32, reach: 4.5 };
-export const BEST_KEY = 'pocket-quarry-best';
+export const HOTBAR = [1, 2, 4, 5, 7]; // sand, grass, stone, driftwood, sunstone
+export const STARTING_STOCK = { 1: 8, 2: 8, 4: 8, 5: 6, 7: 2 };

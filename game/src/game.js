@@ -1,83 +1,182 @@
-// The rules of a run: the world and the digger, the blocks carried, the gems dug, the clock, and
-// how a run ends (every gem dug, or the digger in lava). One step advances the twist's falling
-// blocks, the body, and the dig or place the mouse asked for.
-import { AIR, BLOCKS, DIRT, GEM, GEMS, HOTBAR, SAND, STONE, TILE, VIEW } from './config.js';
-import { createWorld } from './world.js';
-import { createPlayer } from './player.js';
+// TIDEFALL itself, apart from the DOM: owns the chunk meshes, the inventory, the block you are
+// looking at, breaking and placing, and the tide that keeps climbing. main.js drives it a frame
+// at a time and reads its state for the HUD.
 
-export const MODE_TITLE = 'title';
-export const MODE_PLAY = 'play';
-export const MODE_PAUSED = 'paused';
-export const MODE_WON = 'won';
-export const MODE_LOST = 'lost';
+import * as THREE from '../vendor/three.module.min.js';
+import { HOTBAR, PLAYER, STARTING_STOCK, WORLD } from './config.js';
+import { AIR, blockName } from './world/blocks.js';
+import { playerBox } from './player/physics.js';
+import { buildChunkGeometry } from './render/mesher.js';
+import { raycastBlocks } from './world/raycast.js';
 
-export function createGame(random) {
-  const world = createWorld(random);
-  const player = createPlayer(world);
-  const run = { mode: MODE_TITLE, time: 0, gems: 0, slot: 0, carried: { [DIRT]: 8, [SAND]: 4, [STONE]: 0 }, dug: 0, placed: 0, message: '' };
-  const camera = { x: 0, y: 0 };
+export function createGame({ world, spawn, scene, camera, atlas }) {
+  const solidMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
+  const glowMaterial = new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true });
 
-  function reset() {
-    world.generate();
-    player.spawn(Math.floor(world.width / 2));
-    Object.assign(run, { time: 0, gems: 0, slot: 0, carried: { [DIRT]: 8, [SAND]: 4, [STONE]: 0 }, dug: 0, placed: 0, message: '' });
-    follow(1);
+  const chunks = new Map();
+  const inventory = { ...STARTING_STOCK };
+  let selected = 0;
+  let target = null;
+  let tideSeconds = 0;
+  let seaLevel = WORLD.seaLevel;
+  let message = '';
+
+  const outline = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
+    new THREE.LineBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.9 }),
+  );
+  outline.visible = false;
+  scene.add(outline);
+
+  function chunkKey(cx, cz) {
+    return `${cx},${cz}`;
   }
 
-  /** Ease the camera toward the digger, kept inside the world. */
-  function follow(rate) {
-    const b = player.body;
-    const tx = (b.x + 0.4) * TILE - VIEW.width / 2;
-    const ty = (b.y + 0.8) * TILE - VIEW.height / 2;
-    camera.x += (tx - camera.x) * rate;
-    camera.y += (ty - camera.y) * rate;
-    camera.x = Math.max(0, Math.min(world.width * TILE - VIEW.width, camera.x));
-    camera.y = Math.max(0, Math.min(world.height * TILE - VIEW.height, camera.y));
-  }
-
-  /** The cell under a point of the screen. */
-  function cellAt(px, py) {
-    return { x: Math.floor((px + camera.x) / TILE), y: Math.floor((py + camera.y) / TILE) };
-  }
-
-  function digAt(cx, cy) {
-    if (!player.reaches(cx, cy)) return false;
-    const id = world.dig(cx, cy);
-    if (id === AIR) return false;
-    run.dug += 1;
-    if (id === GEM) {
-      run.gems += 1;
-      run.message = run.gems === GEMS ? 'Last gem!' : `Gem ${run.gems} of ${GEMS}`;
-      if (run.gems === GEMS) run.mode = MODE_WON;
-    } else if (id in run.carried) run.carried[id] += 1;
-    return true;
-  }
-
-  function placeAt(cx, cy) {
-    const id = HOTBAR[run.slot];
-    if (run.carried[id] <= 0 || !player.reaches(cx, cy) || player.overlaps(cx, cy)) return false;
-    if (!world.place(cx, cy, id)) return false;
-    run.carried[id] -= 1;
-    run.placed += 1;
-    return true;
-  }
-
-  /** One step of play. */
-  function step(dt, controls) {
-    if (run.mode !== MODE_PLAY) return;
-    run.time += dt;
-    world.settle(dt);
-    if (player.update(dt, controls.move, controls.jump)) {
-      run.mode = MODE_LOST;
-      run.message = 'Burned in the lava';
+  function rebuildChunk(cx, cz) {
+    if (cx < 0 || cz < 0 || cx >= world.chunkCount || cz >= world.chunkCount) return;
+    const key = chunkKey(cx, cz);
+    const old = chunks.get(key);
+    if (old) {
+      for (const mesh of old) {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+      }
     }
-    if (controls.slot >= 0) run.slot = controls.slot;
-    const cell = cellAt(controls.mouse.x, controls.mouse.y);
-    if (controls.dig) digAt(cell.x, cell.y);
-    if (controls.place) placeAt(cell.x, cell.y);
-    follow(0.12);
+    const { solid, glow } = buildChunkGeometry(world, cx, cz, atlas.tileRect);
+    const meshes = [];
+    if (solid) {
+      const mesh = new THREE.Mesh(solid, solidMaterial);
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      scene.add(mesh);
+      meshes.push(mesh);
+    }
+    if (glow) {
+      const mesh = new THREE.Mesh(glow, glowMaterial);
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      scene.add(mesh);
+      meshes.push(mesh);
+    }
+    chunks.set(key, meshes);
   }
 
-  reset();
-  return { world, player, run, camera, reset, step, follow, cellAt, digAt, placeAt, blockName: (id) => BLOCKS[id].name };
+  function rebuildAround(x, z) {
+    const cx = Math.floor(x / world.chunkSize);
+    const cz = Math.floor(z / world.chunkSize);
+    rebuildChunk(cx, cz);
+    if (x % world.chunkSize === 0) rebuildChunk(cx - 1, cz);
+    if (x % world.chunkSize === world.chunkSize - 1) rebuildChunk(cx + 1, cz);
+    if (z % world.chunkSize === 0) rebuildChunk(cx, cz - 1);
+    if (z % world.chunkSize === world.chunkSize - 1) rebuildChunk(cx, cz + 1);
+  }
+
+  for (let cz = 0; cz < world.chunkCount; cz += 1) {
+    for (let cx = 0; cx < world.chunkCount; cx += 1) rebuildChunk(cx, cz);
+  }
+
+  const lookDir = new THREE.Vector3();
+
+  function updateTarget() {
+    camera.getWorldDirection(lookDir);
+    const origin = camera.position;
+    target = raycastBlocks(world, origin, lookDir, PLAYER.reach);
+    if (target) {
+      outline.visible = true;
+      outline.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
+    } else {
+      outline.visible = false;
+    }
+  }
+
+  function breakBlock() {
+    if (!target) return false;
+    const { x, y, z, id } = target;
+    world.set(x, y, z, AIR);
+    inventory[id] = (inventory[id] ?? 0) + 1;
+    rebuildAround(x, z);
+    target = null;
+    outline.visible = false;
+    if (id === 7) message = 'Sunstone recovered';
+    return true;
+  }
+
+  function placementInsidePlayer(x, y, z, player) {
+    const box = playerBox(player);
+    return (
+      box.maxX > x && box.minX < x + 1 &&
+      box.maxY > y && box.minY < y + 1 &&
+      box.maxZ > z && box.minZ < z + 1
+    );
+  }
+
+  function placeBlock(player) {
+    if (!target) return false;
+    const x = target.x + target.normalX;
+    const y = target.y + target.normalY;
+    const z = target.z + target.normalZ;
+    if (!world.inBounds(x, y, z)) return false;
+    if (world.get(x, y, z) !== AIR) return false;
+    const id = HOTBAR[selected];
+    if ((inventory[id] ?? 0) <= 0) {
+      message = `No ${blockName(id)} left`;
+      return false;
+    }
+    if (placementInsidePlayer(x, y, z, player)) return false;
+    world.set(x, y, z, id);
+    inventory[id] -= 1;
+    rebuildAround(x, z);
+    target = null;
+    return true;
+  }
+
+  function cycleSlot(step) {
+    if (!step) return;
+    const count = HOTBAR.length;
+    selected = ((selected + (step % count)) + count) % count;
+  }
+
+  function selectSlot(index) {
+    if (index >= 0 && index < HOTBAR.length) selected = index;
+  }
+
+  /** One frame: climb the tide, animate the sea, refresh what the crosshair is on. */
+  function update(dt, player) {
+    tideSeconds += dt;
+    seaLevel = Math.min(WORLD.seaLevel + tideSeconds * WORLD.tideRate, WORLD.tideCeiling);
+    scene.userData.water.position.y = seaLevel;
+    scene.userData.water.material.uniforms.uTime.value += dt;
+    const pulse = 0.86 + Math.sin(tideSeconds * 2.2) * 0.14;
+    glowMaterial.color.setRGB(pulse, pulse * 0.92, pulse * 0.72);
+    updateTarget();
+  }
+
+  return {
+    update,
+    breakBlock,
+    placeBlock,
+    cycleSlot,
+    selectSlot,
+    get selected() {
+      return selected;
+    },
+    get inventory() {
+      return inventory;
+    },
+    get target() {
+      return target;
+    },
+    get seaLevel() {
+      return seaLevel;
+    },
+    get tideSeconds() {
+      return tideSeconds;
+    },
+    takeMessage() {
+      const text = message;
+      message = '';
+      return text;
+    },
+    spawn,
+  };
 }
