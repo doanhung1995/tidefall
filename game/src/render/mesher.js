@@ -1,6 +1,7 @@
 // Turns one 16x16 chunk of blocks into a mesh: only faces that touch air become quads, and every
 // corner is shaded by how enclosed it is, so caves, hilltops and tree crowns read as shapes
-// without shadows. Sunstone faces go into a second, unlit mesh so they glow.
+// without shadows. Coral and pearls are split into their own meshes, since they are drawn by
+// their own materials (living shader, and unlit glow).
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { BLOCKS, isSolid } from '../world/blocks.js';
@@ -33,6 +34,7 @@ export function buildChunkGeometry(world, cx, cz, tileRect) {
 
   const solid = { pos: [], norm: [], uv: [], col: [], index: [], count: 0 };
   const glow = { pos: [], norm: [], uv: [], col: [], index: [], count: 0 };
+  const coral = { pos: [], norm: [], uv: [], col: [], index: [], count: 0 };
 
   for (let z = z0; z < z1; z += 1) {
     for (let x = x0; x < x1; x += 1) {
@@ -41,7 +43,7 @@ export function buildChunkGeometry(world, cx, cz, tileRect) {
         if (id === 0) continue;
         const def = BLOCKS[id];
         if (!def) continue;
-        const target = def.glow ? glow : solid;
+        const target = def.glow ? glow : def.coral ? coral : solid;
 
         for (const face of FACES) {
           const nx = x + face.dir[0];
@@ -97,6 +99,7 @@ export function buildChunkGeometry(world, cx, cz, tileRect) {
   return {
     solid: toGeometry(solid),
     glow: toGeometry(glow),
+    coral: toGeometry(coral),
   };
 }
 

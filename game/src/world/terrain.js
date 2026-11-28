@@ -1,10 +1,12 @@
-// Builds the island from a seed: a dome of grass hills and slate cores dropped into the sea,
-// ringed with warm sand, dotted with driftwood trees, and flecked with rare sunstone on the
-// high hilltops. One pass of noise decides a height per column; a second pass builds the column.
+// Builds the island from a seed: a low dome of grass hills and slate cores sitting in a shallow
+// lagoon, ringed with warm sand, dotted with driftwood trees, and surrounded by six pearl sites.
+// One pass of noise decides a height per column; a second pass builds the column; a third cuts the
+// treasure into the lagoon bed.
 
-import { GRASS, LEAVES, LOG, SAND, DIRT, STONE, SUNSTONE } from './blocks.js';
+import { GRASS, LEAVES, LOG, SAND, DIRT, STONE } from './blocks.js';
 import { createNoise, createRandom } from './random.js';
 import { World } from './chunks.js';
+import { carvePearlSites, pearlSites } from './pearls.js';
 
 const smoothstep = (edge0, edge1, value) => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
@@ -12,64 +14,45 @@ const smoothstep = (edge0, edge1, value) => {
 };
 
 /** Generate the island into a fresh World and report where the player should stand. */
-export function generateIsland(seed, size, height, seaLevel) {
+export function generateIsland(seed, size, height) {
   const world = new World(size, height);
   const noise = createNoise(seed);
   const rng = createRandom(seed ^ 0x51ed270b);
   const heights = new Int16Array(size * size);
   const centre = size / 2;
-  const radius = size * 0.47;
+  const radius = size * 0.3;
 
   for (let z = 0; z < size; z += 1) {
     for (let x = 0; x < size; x += 1) {
       const dx = (x + 0.5 - centre) / radius;
       const dz = (z + 0.5 - centre) / radius;
       // Noise pushed through the coastline's distance, so the shore is ragged, not a circle.
-      const wobble = (noise.fbm(x * 0.07 + 11, z * 0.07 + 7, 2) - 0.5) * 0.16;
+      const wobble = (noise.fbm(x * 0.05 + 11, z * 0.05 + 7, 2) - 0.5) * 0.2;
       const distance = Math.hypot(dx, dz) + wobble;
-      const lift = 1 - smoothstep(0.4, 1.0, distance);
-      const hills = noise.fbm(x * 0.03, z * 0.03, 5);
-      const peaks = Math.pow(noise.fbm(x * 0.012 + 31, z * 0.012 - 17, 3), 2.0);
-      const rolling = (noise.fbm(x * 0.085, z * 0.085, 3) - 0.5) * 7 * lift;
-      const detail = (noise.noise(x * 0.17, z * 0.17) - 0.5) * 2.2 * lift;
-      const raw = seaLevel - 5 + lift * (4 + hills * 12 + peaks * 11) + rolling + detail;
-      heights[z * size + x] = Math.max(3, Math.min(28, Math.round(raw)));
+      const lift = 1 - smoothstep(0.66, 1.0, distance);
+      const hills = noise.fbm(x * 0.035, z * 0.035, 5);
+      const peaks = Math.pow(noise.fbm(x * 0.015 + 31, z * 0.015 - 17, 3), 2.4);
+      const rolling = (noise.fbm(x * 0.1, z * 0.1, 3) - 0.5) * 4.5 * lift;
+      const detail = (noise.noise(x * 0.22, z * 0.22) - 0.5) * 2.2 * lift
+        + (noise.noise(x * 0.47 + 9, z * 0.47 - 4) - 0.5) * 1.3 * lift;
+      // Outside the island the bed dips and rises a little, so the lagoon has depth to dive in.
+      const bed = Math.max(0, (noise.fbm(x * 0.055 + 71, z * 0.055 - 29, 3) - 0.35) * 2.4) * (1 - lift);
+      const raw = 1.4 + lift * (3 + hills * 11 + peaks * 14) + rolling + detail - bed;
+      heights[z * size + x] = Math.max(0, Math.min(27, Math.round(raw)));
     }
   }
 
   for (let z = 0; z < size; z += 1) {
     for (let x = 0; x < size; x += 1) {
       const h = heights[z * size + x];
-      const beach = h <= seaLevel + 2;
+      const beach = h <= 5;
       for (let y = 0; y <= h; y += 1) {
         const depth = h - y;
         let id;
         if (depth === 0) id = beach ? SAND : GRASS;
-        else if (depth <= (beach ? 2 : 3)) id = beach ? SAND : DIRT;
+        else if (depth <= 2) id = beach ? SAND : DIRT;
         else id = STONE;
         world.set(x, y, z, id);
-      }
-    }
-  }
-
-  // Sunstone: rare amber veins that break the surface on the highest hills, so they are seen
-  // before they are mined. A cluster exposes one block and hides two or three beneath it.
-  let sunstone = 0;
-  for (let z = 1; z < size - 1; z += 1) {
-    for (let x = 1; x < size - 1; x += 1) {
-      const h = heights[z * size + x];
-      if (h < seaLevel + 7 || world.get(x, h, z) !== GRASS) continue;
-      if (rng() > 0.02) continue;
-      // A small glowing cairn on the hilltop, with one more seam hidden in the earth below it.
-      const spread = 1 + Math.floor(rng() * 3);
-      for (let i = 0; i < spread; i += 1) {
-        const sx = x + Math.round((rng() - 0.5) * 2);
-        const sz = z + Math.round((rng() - 0.5) * 2);
-        if (world.get(sx, h, sz) !== GRASS || world.get(sx, h + 1, sz) !== 0) continue;
-        world.set(sx, h + 1, sz, SUNSTONE);
-        if (rng() < 0.45) world.set(sx, h + 2, sz, SUNSTONE);
-        world.set(sx, h - 1, sz, SUNSTONE);
-        sunstone += 2;
       }
     }
   }
@@ -79,11 +62,11 @@ export function generateIsland(seed, size, height, seaLevel) {
   for (let z = 3; z < size - 3; z += 1) {
     for (let x = 3; x < size - 3; x += 1) {
       const h = heights[z * size + x];
-      if (h < seaLevel + 3 || h > seaLevel + 10) continue;
+      if (h < 6 || h > 15) continue;
       if (world.get(x, h, z) !== GRASS || world.get(x, h + 1, z) !== 0) continue;
       if (world.get(x, h + 2, z) !== 0) continue;
-      if (rng() > 0.009) continue;
-      const trunk = 5 + Math.floor(rng() * 2);
+      if (rng() > 0.008) continue;
+      const trunk = 4 + Math.floor(rng() * 2);
       for (let i = 1; i <= trunk; i += 1) world.set(x, h + i, z, LOG);
       const crown = h + trunk;
       for (let dy = -2; dy <= 2; dy += 1) {
@@ -100,34 +83,62 @@ export function generateIsland(seed, size, height, seaLevel) {
     }
   }
 
-  // Spawn on the highest dry grass near the middle of the island.
-  let spawn = { x: centre, y: seaLevel + 8, z: centre };
-  let best = -1;
-  for (let z = Math.floor(centre - 10); z <= centre + 10; z += 1) {
-    for (let x = Math.floor(centre - 10); x <= centre + 10; x += 1) {
+  // Spawn on the beach directly between the middle of the island and a pearl, two steps from the
+  // water: the run starts looking at the sea you are about to lose.
+  const sites = pearlSites(seed, size);
+  let spawn = { x: centre, y: 14, z: centre };
+  let best = Infinity;
+  const heightAt = (x, z) => (x < 0 || z < 0 || x >= size || z >= size ? 0 : heights[z * size + x]);
+  for (let z = 3; z < size - 3; z += 1) {
+    for (let x = 3; x < size - 3; x += 1) {
       const h = heights[z * size + x];
-      if (world.get(x, h, z) !== GRASS) continue;
+      if (h < 4 || h > 5) continue;
+      if (world.get(x, h, z) !== SAND) continue;
       if (world.get(x, h + 1, z) !== 0 || world.get(x, h + 2, z) !== 0) continue;
-      if (h > best) {
-        best = h;
-        spawn = { x: x + 0.5, y: h + 1.02, z: z + 0.5 };
+      const dx = x + 0.5 - centre;
+      const dz = z + 0.5 - centre;
+      const r = Math.hypot(dx, dz) || 1;
+      const ux = dx / r;
+      const uz = dz / r;
+      // The next three steps outward must already be below the waterline.
+      if (heightAt(Math.round(x + ux * 2), Math.round(z + uz * 2)) > 3) continue;
+      for (const site of sites) {
+        const sx = site.x + 0.5 - centre;
+        const sz = site.z + 0.5 - centre;
+        const sr = Math.hypot(sx, sz) || 1;
+        const facing = (ux * sx + uz * sz) / sr;
+        if (facing < 0.9) continue;
+        const score = Math.abs(r - (sr - 5)) + (1 - facing) * 40;
+        if (score < best) {
+          best = score;
+          spawn = { x: x + 0.5, y: h + 1.02, z: z + 0.5 };
+        }
       }
     }
   }
 
-  // Clear a small glade around the spawn so the first view is the island, not a canopy.
+  // Clear a glade around the spawn, and a wedge out to sea, so the first view is the water.
   const sx = Math.floor(spawn.x);
   const sz = Math.floor(spawn.z);
   const sy = Math.floor(spawn.y);
-  for (let dz = -7; dz <= 7; dz += 1) {
-    for (let dx = -7; dx <= 7; dx += 1) {
-      if (Math.hypot(dx, dz) > 7.2) continue;
-      for (let y = sy; y < Math.min(height - 1, sy + 9); y += 1) {
+  const outX = spawn.x - centre;
+  const outZ = spawn.z - centre;
+  const reach = Math.hypot(outX, outZ);
+  const viewX = reach > 2 ? outX / reach : 0.707;
+  const viewZ = reach > 2 ? outZ / reach : 0.707;
+  for (let dz = -16; dz <= 16; dz += 1) {
+    for (let dx = -16; dx <= 16; dx += 1) {
+      const r = Math.hypot(dx, dz);
+      if (r > 16) continue;
+      if (r > 8.5 && (dx * viewX + dz * viewZ) / r < 0.5) continue;
+      for (let y = Math.max(0, sy - 6); y < Math.min(height - 1, sy + 12); y += 1) {
         const id = world.get(sx + dx, y, sz + dz);
         if (id === LOG || id === LEAVES) world.set(sx + dx, y, sz + dz, 0);
       }
     }
   }
 
-  return { world, heights, spawn, sunstone, trees };
+  carvePearlSites(world, sites, seed);
+
+  return { world, heights, spawn, trees, sites };
 }

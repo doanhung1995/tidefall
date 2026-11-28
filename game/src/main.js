@@ -1,7 +1,7 @@
 // Boot and the one loop. Builds the island from its seed, wires the renderer, controls, game and
-// HUD together, and drives fixed-size frames: read input, move the body, break or place the block
-// under the crosshair, climb the tide, paint. The title card stays up (and the island keeps
-// breathing behind it) until the player clicks in.
+// HUD together, and drives fixed-size frames: read input, swim or walk the body, mine or build the
+// block under the crosshair, let the sea and its rules run, then paint. The run starts when the
+// player takes the mouse; the sea waits for nobody after that.
 
 import { WORLD } from './config.js';
 import { createGame } from './game.js';
@@ -11,30 +11,39 @@ import { createScene } from './render/scene.js';
 import { createBlockAtlas } from './render/textures.js';
 import { createUI } from './ui.js';
 import { generateIsland } from './world/terrain.js';
+import { stageShot } from './shots.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : 20261128;
 
 const canvas = document.getElementById('game');
-const { world, spawn } = generateIsland(seed, WORLD.size, WORLD.height, WORLD.seaLevel);
-const { renderer, scene, camera, water, sky } = createScene(canvas, WORLD.size);
+const { world, spawn, sites } = generateIsland(seed, WORLD.size, WORLD.height);
+const { renderer, scene, camera, water, waterMask, sky } = createScene(canvas, WORLD.size);
 const atlas = createBlockAtlas();
 const player = createPlayer(spawn);
 
-let playing = false;
+let state = 'title'; // 'title' | 'playing' | 'paused' | 'won' | 'lost'
 let lastTime = performance.now();
 
 const controls = createControls(canvas, camera, {
   onLockChange(locked) {
-    playing = locked;
-    if (locked) ui.hideOverlay();
-    else ui.showPause();
+    if (state === 'won' || state === 'lost') return;
+    if (locked) {
+      state = 'playing';
+      ui.hideOverlay();
+    } else if (state === 'playing') {
+      state = 'paused';
+      ui.showPause();
+    }
   },
 });
 
-const ui = createUI(atlas, () => controls.lock());
-const game = createGame({ world, spawn, scene, camera, atlas });
+const ui = createUI(atlas, {
+  onStart: () => controls.lock(),
+  onRestart: () => window.location.reload(),
+});
+const game = createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas });
 
 document.getElementById('overlay').addEventListener('click', (event) => {
   if (event.target.closest('button')) return;
@@ -42,39 +51,74 @@ document.getElementById('overlay').addEventListener('click', (event) => {
 });
 
 // A handle for the console and screenshot staging; the game plays without it.
-window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn };
+window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask };
+
+camera.position.set(player.x, player.y + player.eye, player.z);
+// Face the nearest pearl: the first thing to do on this island is find one. 
+const nearest = sites.reduce((best, site) => {
+  const d = Math.hypot(site.x - spawn.x, site.z - spawn.z);
+  return d < best.d ? { site, d } : best;
+}, { site: sites[0], d: Infinity }).site;
+const toX = nearest.x + 0.5 - spawn.x;
+const toZ = nearest.z + 0.5 - spawn.z;
+controls.setLook(Math.atan2(-toX, -toZ), -0.3);
+sky.position.copy(camera.position);
 
 ui.showTitle();
 ui.setHotbar(game.inventory, game.selected);
-ui.setTide(game.seaLevel);
-camera.position.set(player.x, player.y + player.eye, player.z);
-controls.setLook(Math.PI, -0.16);
-sky.position.copy(camera.position);
+ui.setPearls(0);
+ui.setScore(game.score);
+ui.setTide(game.tide);
+ui.setBreath(1, false, false);
+
+// One zero-length frame so the sea has its surface mask and its height before anything is drawn.
+game.update(0, player, false);
+
+const shot = params.get('shot');
+if (shot) stageShot(shot, { world, game, camera, controls, ui, player });
+
+function endRun() {
+  state = game.rules.state; // 'won' | 'lost'
+  if (document.pointerLockElement) document.exitPointerLock();
+  ui.showResult({
+    won: state === 'won',
+    score: game.score.total,
+    seconds: game.score.seconds,
+    pearls: game.score.pearls,
+    coral: game.score.coral,
+  });
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
   const action = controls.take();
+  let headWet = false;
 
-  if (playing) {
+  if (state === 'playing') {
     game.selectSlot(action.slotPick);
     game.cycleSlot(action.slotStep);
-    updatePlayer(world, player, dt, action.move, action.jump);
+    updatePlayer(world, player, dt, action.move, action.jump, game.tide.isBodyWet(player));
     camera.position.set(player.x, player.y + player.eye, player.z);
-    game.update(dt, player);
+    headWet = game.tide.isHeadWet(camera.position);
+    game.update(dt, player, headWet);
     if (action.breaks > 0) game.breakBlock();
     if (action.places > 0) game.placeBlock(player);
+    if (game.rules.over) endRun();
   } else {
-    // The sea keeps moving behind the title card, so the island never looks frozen.
-    water.material.uniforms.uTime.value += dt * 0.6;
+    // The sea keeps breathing behind the cards; nobody is swimming, so nothing is spent.
+    water.material.uniforms.uTime.value += dt * 0.7;
+    headWet = game.tide.isHeadWet(camera.position);
   }
 
   sky.position.copy(camera.position);
-  const underwater = camera.position.y < game.seaLevel;
-  ui.setUnderwater(underwater);
+  ui.setUnderwater(headWet);
   ui.setHotbar(game.inventory, game.selected);
-  ui.setTide(game.seaLevel);
+  ui.setTide(game.tide);
+  ui.setPearls(game.rules.pearls);
+  ui.setScore(game.score);
+  ui.setBreath(game.rules.breathPct, headWet, game.rules.over);
   ui.toast(game.takeMessage());
 
   renderer.render(scene, camera);

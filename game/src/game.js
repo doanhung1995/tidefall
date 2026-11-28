@@ -1,32 +1,51 @@
 // TIDEFALL itself, apart from the DOM: owns the chunk meshes, the inventory, the block you are
-// looking at, breaking and placing, and the tide that keeps climbing. main.js drives it a frame
-// at a time and reads its state for the HUD.
+// looking at, breaking and placing, and every rule that acts on the world over time — the climbing
+// sea, the sand it eats, the coral your walls become, the pearls and the air in your lungs.
 
 import * as THREE from '../vendor/three.module.min.js';
 import { HOTBAR, PLAYER, STARTING_STOCK, WORLD } from './config.js';
-import { AIR, blockName } from './world/blocks.js';
-import { playerBox } from './player/physics.js';
+import { AIR, BLOCKS, PEARL, blockName } from './world/blocks.js';
+import { createCoral } from './world/coral.js';
+import { createErosion } from './world/erosion.js';
+import { createPearlBeacons } from './render/beacons.js';
+import { createMaterials } from './render/materials.js';
+import { createRules } from './game/rules.js';
+import { createScore } from './game/score.js';
+import { createTide } from './world/tide.js';
 import { buildChunkGeometry } from './render/mesher.js';
+import { playerBox } from './player/physics.js';
 import { raycastBlocks } from './world/raycast.js';
 
-export function createGame({ world, spawn, scene, camera, atlas }) {
-  const solidMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
-  const glowMaterial = new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true });
+export function createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas }) {
+  const materials = createMaterials(atlas);
+  const tide = createTide(world);
+  const score = createScore();
+  const rules = createRules({ tide, score });
+  const coral = createCoral(world, tide);
+  const erosion = createErosion(world, tide, (x, y, z) => coral.isPending(x, y, z));
+  const beacons = createPearlBeacons(scene, sites);
 
   const chunks = new Map();
+  const dirty = new Set();
   const inventory = { ...STARTING_STOCK };
-  let selected = 0;
-  let target = null;
-  let tideSeconds = 0;
-  let seaLevel = WORLD.seaLevel;
-  let message = '';
-
+  const queue = [];
   const outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
     new THREE.LineBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.9 }),
   );
   outline.visible = false;
   scene.add(outline);
+
+  let selected = 0;
+  let target = null;
+  let maskVersion = -1;
+  let clock = 0;
+
+  function say(text) {
+    if (!text) return;
+    queue.push(text);
+    if (queue.length > 2) queue.shift();
+  }
 
   function chunkKey(cx, cz) {
     return `${cx},${cz}`;
@@ -42,17 +61,15 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
         mesh.geometry.dispose();
       }
     }
-    const { solid, glow } = buildChunkGeometry(world, cx, cz, atlas.tileRect);
+    const geometry = buildChunkGeometry(world, cx, cz, atlas.tileRect);
     const meshes = [];
-    if (solid) {
-      const mesh = new THREE.Mesh(solid, solidMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      scene.add(mesh);
-      meshes.push(mesh);
-    }
-    if (glow) {
-      const mesh = new THREE.Mesh(glow, glowMaterial);
+    for (const [geo, material] of [
+      [geometry.solid, materials.solid],
+      [geometry.coral, materials.coral],
+      [geometry.glow, materials.glow],
+    ]) {
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, material);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       scene.add(mesh);
@@ -61,14 +78,24 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
     chunks.set(key, meshes);
   }
 
-  function rebuildAround(x, z) {
-    const cx = Math.floor(x / world.chunkSize);
-    const cz = Math.floor(z / world.chunkSize);
-    rebuildChunk(cx, cz);
-    if (x % world.chunkSize === 0) rebuildChunk(cx - 1, cz);
-    if (x % world.chunkSize === world.chunkSize - 1) rebuildChunk(cx + 1, cz);
-    if (z % world.chunkSize === 0) rebuildChunk(cx, cz - 1);
-    if (z % world.chunkSize === world.chunkSize - 1) rebuildChunk(cx, cz + 1);
+  function touch(x, z) {
+    const chunk = world.chunkSize;
+    const cx = Math.floor(x / chunk);
+    const cz = Math.floor(z / chunk);
+    const mark = (ax, az) => dirty.add(chunkKey(ax, az));
+    mark(cx, cz);
+    if (x % chunk === 0) mark(cx - 1, cz);
+    if (x % chunk === chunk - 1) mark(cx + 1, cz);
+    if (z % chunk === 0) mark(cx, cz - 1);
+    if (z % chunk === chunk - 1) mark(cx, cz + 1);
+  }
+
+  function flush() {
+    for (const key of dirty) {
+      const [cx, cz] = key.split(',').map(Number);
+      rebuildChunk(cx, cz);
+    }
+    dirty.clear();
   }
 
   for (let cz = 0; cz < world.chunkCount; cz += 1) {
@@ -79,8 +106,7 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
 
   function updateTarget() {
     camera.getWorldDirection(lookDir);
-    const origin = camera.position;
-    target = raycastBlocks(world, origin, lookDir, PLAYER.reach);
+    target = raycastBlocks(world, camera.position, lookDir, PLAYER.reach);
     if (target) {
       outline.visible = true;
       outline.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
@@ -90,14 +116,38 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
   }
 
   function breakBlock() {
-    if (!target) return false;
+    if (!target || !rules.playing) return false;
     const { x, y, z, id } = target;
+    const def = BLOCKS[id];
+
+    if (def?.unbreakable) {
+      say('Coral holds. Build around it.');
+      return false;
+    }
+
+    if (def?.pearl) {
+      world.set(x, y, z, AIR);
+      touch(x, z);
+      const count = rules.collectPearl();
+      beacons.hide(x, z);
+      tide.markDirty();
+      say(
+        count >= WORLD.pearls
+          ? 'The Tide Bell wakes.'
+          : `Pearl ${count} of ${WORLD.pearls} — the sea falls ${WORLD.pearlPush} m`,
+      );
+      target = null;
+      outline.visible = false;
+      return true;
+    }
+
     world.set(x, y, z, AIR);
+    coral.forget(x, y, z);
     inventory[id] = (inventory[id] ?? 0) + 1;
-    rebuildAround(x, z);
+    touch(x, z);
+    tide.markDirty();
     target = null;
     outline.visible = false;
-    if (id === 7) message = 'Sunstone recovered';
     return true;
   }
 
@@ -111,7 +161,7 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
   }
 
   function placeBlock(player) {
-    if (!target) return false;
+    if (!target || !rules.playing) return false;
     const x = target.x + target.normalX;
     const y = target.y + target.normalY;
     const z = target.z + target.normalZ;
@@ -119,14 +169,17 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
     if (world.get(x, y, z) !== AIR) return false;
     const id = HOTBAR[selected];
     if ((inventory[id] ?? 0) <= 0) {
-      message = `No ${blockName(id)} left`;
+      say(`No ${blockName(id)} left`);
       return false;
     }
     if (placementInsidePlayer(x, y, z, player)) return false;
     world.set(x, y, z, id);
     inventory[id] -= 1;
-    rebuildAround(x, z);
+    coral.planted(x, y, z);
+    touch(x, z);
+    tide.markDirty();
     target = null;
+    outline.visible = false;
     return true;
   }
 
@@ -140,23 +193,61 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
     if (index >= 0 && index < HOTBAR.length) selected = index;
   }
 
-  /** One frame: climb the tide, animate the sea, refresh what the crosshair is on. */
-  function update(dt, player) {
-    tideSeconds += dt;
-    seaLevel = Math.min(WORLD.seaLevel + tideSeconds * WORLD.tideRate, WORLD.tideCeiling);
-    scene.userData.water.position.y = seaLevel;
-    scene.userData.water.material.uniforms.uTime.value += dt;
-    const pulse = 0.86 + Math.sin(tideSeconds * 2.2) * 0.14;
-    glowMaterial.color.setRGB(pulse, pulse * 0.92, pulse * 0.72);
+  /** One frame of the world's own life, then whatever the crosshair is on. */
+  function update(dt, player, headWet) {
+    clock += dt;
+    tide.update(dt);
+    if (tide.rose) say(`The sea rises to ${tide.target} m`);
+
+    if (tide.version !== maskVersion) {
+      maskVersion = tide.version;
+      waterMask.upload(tide.mask);
+    }
+    water.mesh.position.y = tide.level;
+
+    const dissolved = erosion.update(dt);
+    if (dissolved) {
+      for (const block of dissolved) touch(block.x, block.z);
+      tide.markDirty();
+    }
+
+    const grown = coral.update(dt);
+    if (grown.length > 0) {
+      for (const block of grown) {
+        touch(block.x, block.z);
+        score.addCoral(1);
+      }
+      tide.markDirty();
+      say(grown.length > 1 ? 'The reef takes hold' : 'Coral blooms');
+    }
+
+    flush();
+    rules.update(dt, headWet);
+    materials.tick(clock);
+    beacons.tick(clock);
     updateTarget();
+  }
+
+  /** A staging hook: rebuild every chunk after blocks were written straight into the world. */
+  function forceRebuild() {
+    for (let cz = 0; cz < world.chunkCount; cz += 1) {
+      for (let cx = 0; cx < world.chunkCount; cx += 1) rebuildChunk(cx, cz);
+    }
+    dirty.clear();
   }
 
   return {
     update,
+    forceRebuild,
     breakBlock,
     placeBlock,
     cycleSlot,
     selectSlot,
+    tide,
+    rules,
+    score,
+    sites,
+    spawn,
     get selected() {
       return selected;
     },
@@ -167,16 +258,10 @@ export function createGame({ world, spawn, scene, camera, atlas }) {
       return target;
     },
     get seaLevel() {
-      return seaLevel;
-    },
-    get tideSeconds() {
-      return tideSeconds;
+      return tide.level;
     },
     takeMessage() {
-      const text = message;
-      message = '';
-      return text;
+      return queue.shift() ?? '';
     },
-    spawn,
   };
 }

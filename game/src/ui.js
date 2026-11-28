@@ -1,21 +1,41 @@
-// The DOM face of TIDEFALL: title and pause cards, the tide meter, the hotbar with live
-// inventory counts, the underwater tint and short messages. It reads state set by the game and
-// never touches blocks or three.js.
+// The DOM face of TIDEFALL: title and pause cards, the tide panel with its countdown, the pearl
+// pips, the breath bar, the score, the underwater tint and the two ending cards. It reads state
+// set by the game and never touches blocks or three.js.
 
-import { HOTBAR, WORLD } from './config.js';
+import { HOTBAR, RULES, WORLD } from './config.js';
 import { BLOCKS, blockName } from './world/blocks.js';
 
-export function createUI(atlas, onStart) {
+const two = (n) => String(n).padStart(2, '0');
+
+export function createUI(atlas, { onStart, onRestart }) {
   const overlay = document.getElementById('overlay');
   const hud = document.getElementById('hud');
+  const startCard = document.getElementById('start-card');
+  const resultCard = document.getElementById('result-card');
+  const startButton = document.getElementById('start');
+  const againButton = document.getElementById('again');
   const tideValue = document.getElementById('tide-value');
   const tideFill = document.getElementById('tide-fill');
   const tideNote = document.getElementById('tide-note');
+  const riseValue = document.getElementById('rise-value');
+  const pearlValue = document.getElementById('pearl-value');
+  const pearlPips = document.getElementById('pearl-pips');
+  const scoreValue = document.getElementById('score-value');
+  const scoreNote = document.getElementById('score-note');
   const hotbar = document.getElementById('hotbar');
   const toast = document.getElementById('toast');
   const underwater = document.getElementById('underwater');
-  const startButton = document.getElementById('start');
-  const overlayTag = document.getElementById('overlay-tag');
+  const breathPanel = document.getElementById('breath-panel');
+  const breathFill = document.getElementById('breath-fill');
+  const breathLabel = document.getElementById('breath-label');
+  const danger = document.getElementById('danger');
+
+  const pips = [];
+  for (let i = 0; i < WORLD.pearls; i += 1) {
+    const pip = document.createElement('i');
+    pearlPips.append(pip);
+    pips.push(pip);
+  }
 
   const slots = HOTBAR.map((id, index) => {
     const slot = document.createElement('div');
@@ -39,8 +59,10 @@ export function createUI(atlas, onStart) {
   });
 
   startButton.addEventListener('click', () => onStart());
+  againButton.addEventListener('click', () => onRestart());
 
   let toastTimer = 0;
+  let lastCountdown = '';
 
   return {
     showHud() {
@@ -50,21 +72,43 @@ export function createUI(atlas, onStart) {
       hud.classList.remove('on');
     },
     showTitle() {
-      overlay.classList.remove('hidden');
-      overlay.classList.remove('paused');
-      overlayTag.textContent =
-        'A quiet island of sand, slate and sunstone. The water will not wait. ' +
-        'Dig what you need, build above the line, and see how long your high ground lasts.';
+      overlay.classList.remove('hidden', 'paused', 'ended');
+      startCard.hidden = false;
+      resultCard.hidden = true;
       this.hideHud();
     },
     showPause() {
       overlay.classList.add('paused');
       overlay.classList.remove('hidden');
-      overlayTag.textContent = 'The tide keeps its own time. It is waiting for you.';
+      startCard.hidden = false;
+      resultCard.hidden = true;
     },
     hideOverlay() {
       overlay.classList.add('hidden');
+      overlay.classList.remove('paused');
       this.showHud();
+    },
+    showResult({ won, score, seconds, pearls, coral }) {
+      overlay.classList.remove('hidden', 'paused');
+      overlay.classList.add('ended');
+      startCard.hidden = true;
+      resultCard.hidden = false;
+      document.getElementById('result-eyebrow').textContent = won
+        ? 'Six pearls, one bell'
+        : 'Out of air';
+      document.getElementById('result-title').textContent = won ? 'THE BELL WAKES' : 'THE SEA TAKES YOU';
+      document.getElementById('result-tag').textContent = won
+        ? 'The last pearl comes up and the tide bell rings through the water. The sea lets go of the island.'
+        : 'Your air ran out under the line. A sealed coral pocket would have kept you dry down there.';
+      document.getElementById('result-lines').innerHTML = [
+        ['Seconds survived', String(seconds)],
+        [`Pearls × ${RULES.pearlScore}`, `${pearls}`],
+        [`Coral grown × ${RULES.coralScore}`, `${coral}`],
+      ]
+        .map(([label, value]) => `<div class="result-line"><span>${label}</span><b>${value}</b></div>`)
+        .join('');
+      document.getElementById('result-score').textContent = String(score);
+      this.hideHud();
     },
     setHotbar(inventory, selected) {
       slots.forEach(({ slot, count }, index) => {
@@ -75,14 +119,40 @@ export function createUI(atlas, onStart) {
         slot.classList.toggle('empty', stock <= 0);
       });
     },
-    setTide(level) {
-      const risen = Math.max(0, level - WORLD.seaLevel);
-      tideValue.textContent = `+${risen.toFixed(1)} m`;
-      const span = WORLD.tideCeiling - WORLD.seaLevel;
-      tideFill.style.width = `${Math.min(100, (risen / span) * 100)}%`;
-      if (risen >= 6) tideNote.textContent = 'The beach is gone. Whatever you stand on now, you put there.';
-      else if (risen >= 2) tideNote.textContent = 'Water is climbing the sand. High ground is running out.';
-      else tideNote.textContent = 'Mine, build and climb. Every second the water gains on the sand.';
+    setTide(tide) {
+      const level = tide.level;
+      tideValue.textContent = `${level.toFixed(1)} m`;
+      const span = 20;
+      tideFill.style.width = `${Math.min(100, (Math.max(0, level - WORLD.seaStart) / span) * 100)}%`;
+
+      const total = Math.ceil(tide.nextIn);
+      const clock = `${two(Math.floor(total / 60))}:${two(total % 60)}`;
+      if (clock !== lastCountdown) {
+        lastCountdown = clock;
+        riseValue.textContent = clock;
+      }
+
+      if (level < 4) tideNote.textContent = 'The lagoon is ankle deep. The pearls are one breath down.';
+      else if (level < 8) tideNote.textContent = 'Water is eating the sand. Anything you put in it becomes coral.';
+      else if (level < 14) tideNote.textContent = 'The beach is gone. Dam a pocket, or stay on the hills.';
+      else tideNote.textContent = 'Only the hills and whatever you walled off are left.';
+    },
+    setPearls(count) {
+      pearlValue.textContent = `${count} / ${WORLD.pearls}`;
+      pips.forEach((pip, index) => pip.classList.toggle('on', index < count));
+    },
+    setScore(score) {
+      scoreValue.textContent = String(score.total);
+      scoreNote.textContent = `${score.seconds}s · ${score.pearls} pearls · ${score.coral} coral`;
+    },
+    setBreath(pct, wet, over) {
+      const clamped = Math.max(0, Math.min(1, pct));
+      breathFill.style.width = `${clamped * 100}%`;
+      const low = clamped < 0.3;
+      breathPanel.classList.toggle('low', low && !over);
+      breathPanel.classList.toggle('calm', clamped > 0.995 && !wet);
+      breathLabel.textContent = wet ? 'Air' : 'Air';
+      danger.style.opacity = clamped < 0.3 && !over ? `${(1 - clamped / 0.3) * 0.85}` : '0';
     },
     setUnderwater(on) {
       underwater.classList.toggle('on', on);
@@ -92,7 +162,7 @@ export function createUI(atlas, onStart) {
       toast.textContent = text;
       toast.classList.add('on');
       window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => toast.classList.remove('on'), 1500);
+      toastTimer = window.setTimeout(() => toast.classList.remove('on'), 1900);
     },
   };
 }

@@ -1,6 +1,6 @@
 // TIDEFALL's block art, painted from scratch on a canvas while the page loads. One 16x16 tile
 // per face type, arranged in a 64x64 atlas: warm sand, teal tide grass, slate, driftwood,
-// salt leaves and amber sunstone. Nothing is loaded from disk or the network.
+// salt leaves, living coral and a tide pearl. Nothing is loaded from disk or the network.
 
 import * as THREE from '../../vendor/three.module.min.js';
 
@@ -18,7 +18,8 @@ const PALETTE = {
   logSide: ['#7a5a3e', '#8c6b4b', '#63462f', '#96745a'],
   logTop: ['#a37b53', '#8a6543', '#b98f63', '#755633'],
   leaves: ['#356f5b', '#47906f', '#22503f', '#58a483'],
-  sunstone: ['#d9942f', '#f5c45e', '#a9611d', '#ffedb0'],
+  coral: ['#e08b98', '#f4b3bb', '#bf6c7c', '#eda77c'],
+  pearl: ['#cfe8f2', '#ffffff', '#8fb8cc', '#a9e6ff'],
 };
 
 export const TILE_INDEX = {
@@ -30,7 +31,8 @@ export const TILE_INDEX = {
   log_side: 5,
   log_top: 6,
   leaves: 7,
-  sunstone: 8,
+  coral: 8,
+  pearl: 9,
 };
 
 /** A tiny deterministic random so the speckle pattern is identical on every load. */
@@ -187,27 +189,54 @@ function paintLeaves(ctx, ox, oy, rng) {
   }
 }
 
-function paintSunstone(ctx, ox, oy, rng) {
-  field(ctx, ox, oy, rng, PALETTE.sunstone, 30);
-  // Bright seams angled through the amber, and a hot core.
-  for (let i = 0; i < 4; i += 1) {
-    let x = ox + Math.floor(rng() * TILE);
-    let y = oy + 1 + Math.floor(rng() * 5);
-    for (let step = 0; step < 9; step += 1) {
-      dot(ctx, x, y, rng() < 0.35 ? '#fff2c0' : '#ffd47a');
-      x += 1;
-      y += rng() < 0.5 ? 1 : 0;
-      if (x >= ox + TILE || y >= oy + TILE) break;
+function paintCoral(ctx, ox, oy, rng) {
+  const [base, light, dark, accent] = PALETTE.coral;
+  field(ctx, ox, oy, rng, PALETTE.coral, 58);
+  // Polyp gardens: little stalks that fork, each tip a bright bud.
+  for (let stalk = 0; stalk < 5; stalk += 1) {
+    let x = ox + 2 + Math.floor(rng() * 12);
+    let y = oy + 15;
+    const height = 4 + Math.floor(rng() * 7);
+    for (let step = 0; step < height; step += 1) {
+      dot(ctx, x, y, rng() < 0.35 ? accent : dark);
+      dot(ctx, x + 1, y, base);
+      y -= 1;
+      if (rng() < 0.3) x += rng() < 0.5 ? 1 : -1;
+      x = Math.max(ox + 1, Math.min(ox + 14, x));
+      if (y < oy) break;
+    }
+    ctx.fillStyle = rng() < 0.5 ? light : accent;
+    ctx.fillRect(x, Math.max(oy, y), 2, 2);
+  }
+  // A few orange polyps opening on the surface.
+  for (let i = 0; i < 7; i += 1) {
+    const x = ox + 1 + Math.floor(rng() * 14);
+    const y = oy + 1 + Math.floor(rng() * 14);
+    dot(ctx, x, y, accent);
+    dot(ctx, x + 1, y, light);
+    dot(ctx, x, y + 1, light);
+  }
+}
+
+function paintPearl(ctx, ox, oy, rng) {
+  const [base, light, dark, accent] = PALETTE.pearl;
+  field(ctx, ox, oy, rng, PALETTE.pearl, 34);
+  // Iridescent shell rings around a cold, bright heart.
+  for (let y = 0; y < TILE; y += 1) {
+    for (let x = 0; x < TILE; x += 1) {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 7.4) dot(ctx, ox + x, oy + y, dark);
+      else if (Math.abs(d - 3.4) < 0.55) dot(ctx, ox + x, oy + y, accent);
+      else if (Math.abs(d - 5.8) < 0.5) dot(ctx, ox + x, oy + y, dark);
+      else if (d < 2.2) dot(ctx, ox + x, oy + y, light);
     }
   }
-  ctx.fillStyle = '#fff1c2';
-  ctx.fillRect(ox + 6, oy + 6, 3, 3);
-  ctx.fillStyle = '#f5c45e';
-  ctx.fillRect(ox + 7, oy + 5, 2, 5);
-  ctx.fillRect(ox + 5, oy + 7, 5, 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(ox + 6, oy + 6, 4, 4);
+  ctx.fillStyle = accent;
+  ctx.fillRect(ox + 7, oy + 7, 2, 2);
   for (let i = 0; i < 5; i += 1) {
-    ctx.fillStyle = '#8a5218';
-    ctx.fillRect(ox + Math.floor(rng() * 14), oy + Math.floor(rng() * 14), 2, 1);
+    dot(ctx, ox + Math.floor(rng() * TILE), oy + Math.floor(rng() * TILE), dark);
   }
 }
 
@@ -228,7 +257,8 @@ export function createBlockAtlas() {
     (ox, oy) => paintLogSide(ctx, ox, oy, speckle(67)),
     (ox, oy) => paintLogTop(ctx, ox, oy, speckle(71)),
     (ox, oy) => paintLeaves(ctx, ox, oy, speckle(83)),
-    (ox, oy) => paintSunstone(ctx, ox, oy, speckle(97)),
+    (ox, oy) => paintCoral(ctx, ox, oy, speckle(97)),
+    (ox, oy) => paintPearl(ctx, ox, oy, speckle(103)),
   ];
   painters.forEach((paint, index) => paintTile(ctx, index, paint));
 

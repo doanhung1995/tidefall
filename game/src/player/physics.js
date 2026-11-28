@@ -16,6 +16,7 @@ export function createPlayer(spawn) {
     vy: 0,
     vz: 0,
     onGround: false,
+    inWater: false,
     width: PLAYER.width,
     height: PLAYER.height,
     eye: PLAYER.eyeHeight,
@@ -35,20 +36,30 @@ export function playerBox(player) {
   };
 }
 
-export function updatePlayer(world, player, dt, move, jump) {
-  const speed = move.sprint ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
+export function updatePlayer(world, player, dt, move, jump, inWater = false) {
+  // Water changes everything about the body: slower strokes, a slow sink, and Space becomes a
+  // kick upward instead of a jump. Air is the only way to get your head back above the line.
+  const speed = inWater ? PLAYER.swimSpeed : move.sprint ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
   const targetX = move.x * speed;
   const targetZ = move.z * speed;
-  const grip = player.onGround ? 16 : 4.5;
+  const grip = inWater ? 6 : player.onGround ? 16 : 4.5;
   const blend = Math.min(1, dt * grip);
   player.vx += (targetX - player.vx) * blend;
   player.vz += (targetZ - player.vz) * blend;
 
-  if (jump && player.onGround) {
-    player.vy = PLAYER.jumpSpeed;
-    player.onGround = false;
+  player.inWater = inWater;
+  if (inWater) {
+    player.vy -= PLAYER.gravity * 0.18 * dt;
+    player.vy *= Math.max(0, 1 - 3 * dt);
+    if (jump) player.vy = Math.min(player.vy + 17 * dt, PLAYER.swimUp);
+    player.vy = Math.max(player.vy, -PLAYER.sinkSpeed);
+  } else {
+    if (jump && player.onGround) {
+      player.vy = PLAYER.jumpSpeed;
+      player.onGround = false;
+    }
+    player.vy = Math.max(player.vy - PLAYER.gravity * dt, -52);
   }
-  player.vy = Math.max(player.vy - PLAYER.gravity * dt, -52);
 
   let dx = player.vx * dt;
   let dy = player.vy * dt;
