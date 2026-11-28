@@ -64,7 +64,10 @@ document.getElementById('overlay').addEventListener('click', (event) => {
 // Any key press is also a gesture: it is what lets the sound start.
 window.addEventListener('keydown', (event) => {
   audio.unlock();
-  if (event.code === 'KeyM') {
+  if (event.code === 'Escape') {
+    // Browsers normally drop the pointer lock on Esc; asking for it makes the pause sure either way.
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (event.code === 'KeyM') {
     ui.toast(audio.toggle() ? 'Sound off' : 'Sound on');
   } else if (event.code === 'KeyR' && (state === 'won' || state === 'lost')) {
     window.location.reload();
