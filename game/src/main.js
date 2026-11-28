@@ -26,6 +26,8 @@ const player = createPlayer(spawn);
 
 let state = 'title'; // 'title' | 'playing' | 'paused' | 'won' | 'lost'
 let lastTime = performance.now();
+let shake = 0;
+let lastPearls = 0;
 
 const controls = createControls(canvas, camera, {
   onLockChange(locked) {
@@ -98,8 +100,12 @@ ui.setBreath(1, false, false);
 // One zero-length frame so the sea has its surface mask and its height before anything is drawn.
 game.update(0, player, false);
 
+// A staged still renders the world from a camera nothing else moves: no orbit, no body, no tide.
 const shot = params.get('shot');
-if (shot) stageShot(shot, { world, game, camera, controls, ui, player });
+if (shot) {
+  if (shot !== 'start') state = 'cinema';
+  stageShot(shot, { world, game, camera, controls, ui, player });
+}
 
 function endRun() {
   state = game.rules.state; // 'won' | 'lost'
@@ -130,6 +136,7 @@ function frame(now) {
     camera.position.set(player.x, player.y + player.eye, player.z);
     headWet = game.tide.isHeadWet(camera.position);
     game.update(dt, player, headWet);
+    if (game.tide.rose) shake = 0.85;
     if (action.breaks > 0) game.breakBlock();
     if (action.places > 0) game.placeBlock(player);
     if (game.rules.over) endRun();
@@ -141,10 +148,23 @@ function frame(now) {
     ui.drawLogo(now / 1000);
   }
 
+  // The sea climbing shoves the whole view for a moment, then settles.
+  if (shake > 0.001) {
+    shake = Math.max(0, shake - dt * 1.7);
+    const jolt = shake * 0.24;
+    camera.position.x += (Math.random() - 0.5) * jolt;
+    camera.position.y += (Math.random() - 0.5) * jolt * 0.8;
+    camera.position.z += (Math.random() - 0.5) * jolt;
+  }
+
   sky.position.copy(camera.position);
   ui.setUnderwater(headWet);
   ui.setHotbar(game.inventory, game.selected);
   ui.setTide(game.tide);
+  if (game.rules.pearls > lastPearls) {
+    lastPearls = game.rules.pearls;
+    ui.flash();
+  }
   ui.setPearls(game.rules.pearls);
   ui.setScore(game.score);
   ui.setBreath(game.rules.breathPct, headWet, game.rules.over);

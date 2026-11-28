@@ -8,6 +8,7 @@ import { AIR, BLOCKS, PEARL, blockName } from './world/blocks.js';
 import { createCoral } from './world/coral.js';
 import { createErosion } from './world/erosion.js';
 import { createPearlBeacons } from './render/beacons.js';
+import { createParticles } from './render/particles.js';
 import { createMaterials } from './render/materials.js';
 import { createRules } from './game/rules.js';
 import { createScore } from './game/score.js';
@@ -24,6 +25,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
   const coral = createCoral(world, tide);
   const erosion = createErosion(world, tide, (x, y, z) => coral.isPending(x, y, z));
   const beacons = createPearlBeacons(scene, sites);
+  const particles = createParticles(scene);
 
   const chunks = new Map();
   const dirty = new Set();
@@ -130,6 +132,9 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
       touch(x, z);
       const { count, fell, spare } = rules.collectPearl();
       beacons.hide(x, z);
+      particles.emit(x + 0.5, y + 0.6, z + 0.5, {
+        count: 42, color: 0xd2f8ff, speed: 3.4, up: 2.8, size: 0.2, life: 1.5, spread: 0.5,
+      });
       tide.markDirty();
       say(
         count >= WORLD.pearls
@@ -209,7 +214,12 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
 
     const dissolved = erosion.update(dt);
     if (dissolved) {
-      for (const block of dissolved) touch(block.x, block.z);
+      for (const block of dissolved) {
+        touch(block.x, block.z);
+        particles.emit(block.x + 0.5, block.y + 1.0, block.z + 0.5, {
+          count: 5, color: 0xc3ece6, speed: 1.4, up: 2.0, size: 0.13, life: 1.0, spread: 0.3,
+        });
+      }
       tide.markDirty();
     }
 
@@ -218,12 +228,16 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
       for (const block of grown) {
         touch(block.x, block.z);
         score.addCoral(1);
+        particles.emit(block.x + 0.5, block.y + 0.7, block.z + 0.5, {
+          count: 14, color: 0xffb2c4, speed: 1.7, up: 1.5, size: 0.17, life: 1.2, spread: 0.4,
+        });
       }
       tide.markDirty();
       say(grown.length > 1 ? `${grown.length} blocks turned to coral.` : 'Your wall turned to coral.');
     }
 
     flush();
+    particles.update(dt);
     rules.update(dt, headWet);
     materials.tick(clock);
     beacons.tick(clock);
@@ -248,6 +262,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
     tide,
     rules,
     score,
+    particles,
     sites,
     spawn,
     get selected() {

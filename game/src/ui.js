@@ -31,6 +31,7 @@ export function createUI(atlas, { onStart, onRestart }) {
   const breathFill = document.getElementById('breath-fill');
   const breathLabel = document.getElementById('breath-label');
   const danger = document.getElementById('danger');
+  const flash = document.getElementById('flash');
   const bestValue = document.getElementById('best-value');
   const logo = createLogo(document.getElementById('logo'));
   let best = loadBest();
@@ -171,6 +172,12 @@ export function createUI(atlas, { onStart, onRestart }) {
     },
     setUnderwater(on) {
       underwater.classList.toggle('on', on);
+    },
+    /** A cold white pulse across the screen when a pearl comes up. */
+    flash() {
+      flash.classList.remove('on');
+      void flash.offsetWidth;
+      flash.classList.add('on');
     },
     toast(text) {
       if (!text) return;

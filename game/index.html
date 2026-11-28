@@ -178,6 +178,17 @@
   }
   #underwater.on { opacity: 1; }
 
+  #flash {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 6;
+    background: radial-gradient(58% 58% at 50% 50%, rgba(226, 252, 255, 0.9), rgba(150, 232, 255, 0) 72%);
+  }
+  #flash.on { animation: pearl-flash 620ms ease-out; }
+  @keyframes pearl-flash {
+    0% { opacity: 0; }
+    12% { opacity: 0.95; }
+    100% { opacity: 0; }
+  }
+
   #overlay {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background:
@@ -249,6 +260,7 @@
 <canvas id="game" aria-label="TIDEFALL, a voxel island where the sea is rising over the treasure"></canvas>
 
 <div id="underwater"></div>
+<div id="flash"></div>
 <div id="danger"></div>
 
 <div id="hud">

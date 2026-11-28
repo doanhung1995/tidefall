@@ -200,14 +200,11 @@ function createWater(seaSize, mask) {
         float distance = length(cameraPosition - vWorld);
         float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
         vec3 col = mix(uDeep, uShallow, 0.35 + vWave * 2.2);
-        // A slow glint grid, only close by, so the far water does not alias into rain.
-        float near = 1.0 - smoothstep(12.0, 42.0, distance);
-        float glint = sin(vWorld.x * 5.3 + uTime * 1.5) * sin(vWorld.z * 4.6 - uTime * 1.15);
-        col += vec3(0.4, 0.6, 0.56) * smoothstep(0.9, 1.0, glint) * near * (1.0 - fresnel) * 0.8;
         // The sun's road: a long warm shimmer running from the waterline toward the viewer.
         vec3 bounce = reflect(-viewDir, vec3(0.0, 1.0, 0.0));
         float toward = max(dot(bounce, uSunDir), 0.0);
-        float chop = 0.72 + 0.28 * sin(vWorld.x * 1.9 + uTime * 1.7) * sin(vWorld.z * 1.4 - uTime * 1.3);
+        float chopFade = 1.0 - smoothstep(9.0, 42.0, distance);
+        float chop = 0.8 + 0.2 * sin(vWorld.x * 1.9 + uTime * 1.7) * sin(vWorld.z * 1.4 - uTime * 1.3) * chopFade;
         col += uSunColor * (pow(toward, 110.0) * 1.25 + pow(toward, 9.0) * 0.2) * chop;
         col = mix(col, uSky, fresnel * 0.18);
         float alpha = mix(0.9, 0.97, fresnel);
