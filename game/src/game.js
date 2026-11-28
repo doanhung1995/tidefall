@@ -17,7 +17,7 @@ import { buildChunkGeometry } from './render/mesher.js';
 import { playerBox } from './player/physics.js';
 import { raycastBlocks } from './world/raycast.js';
 
-export function createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas }) {
+export function createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas, audio }) {
   const materials = createMaterials(atlas);
   const tide = createTide(world);
   const score = createScore();
@@ -135,6 +135,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
       particles.emit(x + 0.5, y + 0.6, z + 0.5, {
         count: 42, color: 0xd2f8ff, speed: 3.4, up: 2.8, size: 0.2, life: 1.5, spread: 0.5,
       });
+      audio?.play('pearl');
       tide.markDirty();
       say(
         count >= WORLD.pearls
@@ -150,6 +151,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
 
     world.set(x, y, z, AIR);
     coral.forget(x, y, z);
+    audio?.play('dig');
     inventory[id] = (inventory[id] ?? 0) + 1;
     touch(x, z);
     tide.markDirty();
@@ -182,6 +184,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
     if (placementInsidePlayer(x, y, z, player)) return false;
     world.set(x, y, z, id);
     inventory[id] -= 1;
+    audio?.play('place');
     coral.planted(x, y, z);
     touch(x, z);
     tide.markDirty();
@@ -204,7 +207,10 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
   function update(dt, player, headWet) {
     clock += dt;
     tide.update(dt);
-    if (tide.rose) say(`The sea rises — ${tide.target} m`);
+    if (tide.rose) {
+      say(`The sea rises — ${tide.target} m`);
+      audio?.play('tide');
+    }
 
     if (tide.version !== maskVersion) {
       maskVersion = tide.version;
@@ -220,6 +226,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
           count: 5, color: 0xc3ece6, speed: 1.4, up: 2.0, size: 0.13, life: 1.0, spread: 0.3,
         });
       }
+      audio?.play('splash');
       tide.markDirty();
     }
 
@@ -232,6 +239,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
           count: 14, color: 0xffb2c4, speed: 1.7, up: 1.5, size: 0.17, life: 1.2, spread: 0.4,
         });
       }
+      audio?.play('coral');
       tide.markDirty();
       say(grown.length > 1 ? `${grown.length} blocks turned to coral.` : 'Your wall turned to coral.');
     }
