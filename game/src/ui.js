@@ -67,6 +67,11 @@ export function createUI(atlas, { onStart, onRestart }) {
   startButton.addEventListener('click', () => onStart());
   againButton.addEventListener('click', () => onRestart());
 
+  const eyebrow = document.querySelector('#start-card .eyebrow');
+  const tagline = document.getElementById('overlay-tag');
+  const titleEyebrow = eyebrow.textContent;
+  const titleTagline = tagline.textContent;
+
   let toastTimer = 0;
   let lastCountdown = '';
 
@@ -78,6 +83,8 @@ export function createUI(atlas, { onStart, onRestart }) {
       hud.classList.remove('on');
     },
     showTitle() {
+      eyebrow.textContent = titleEyebrow;
+      tagline.textContent = titleTagline;
       overlay.classList.remove('hidden', 'paused', 'ended');
       startCard.hidden = false;
       resultCard.hidden = true;
@@ -94,6 +101,8 @@ export function createUI(atlas, { onStart, onRestart }) {
       bestValue.textContent = String(best);
     },
     showPause() {
+      eyebrow.textContent = 'Paused';
+      tagline.textContent = 'The sea holds its breath while you are away. Nothing is rising, and nothing is lost.';
       overlay.classList.add('paused');
       overlay.classList.remove('hidden');
       startCard.hidden = false;
@@ -104,7 +113,7 @@ export function createUI(atlas, { onStart, onRestart }) {
       overlay.classList.remove('paused');
       this.showHud();
     },
-    showResult({ won, score, seconds, pearls, coral }) {
+    showResult({ won, score, best, fresh, seconds, pearls, coral }) {
       overlay.classList.remove('hidden', 'paused');
       overlay.classList.add('ended');
       startCard.hidden = true;
@@ -112,7 +121,9 @@ export function createUI(atlas, { onStart, onRestart }) {
       document.getElementById('result-eyebrow').textContent = won
         ? 'Six pearls, one bell'
         : 'Out of air';
-      document.getElementById('result-title').textContent = won ? 'THE BELL WAKES' : 'THE SEA TAKES YOU';
+      document.getElementById('result-title').textContent = won
+        ? 'The Tide Bell rings'
+        : 'Swallowed by the tide';
       document.getElementById('result-tag').textContent = won
         ? 'The last pearl comes up and the tide bell rings through the water. The sea lets go of the island.'
         : 'Your air ran out under the line. A sealed coral pocket would have kept you dry down there.';
@@ -124,6 +135,8 @@ export function createUI(atlas, { onStart, onRestart }) {
         .map(([label, value]) => `<div class="result-line"><span>${label}</span><b>${value}</b></div>`)
         .join('');
       document.getElementById('result-score').textContent = String(score);
+      document.getElementById('result-best').textContent = String(best);
+      document.getElementById('result-fresh').hidden = !fresh;
       this.hideHud();
     },
     setHotbar(inventory, selected) {

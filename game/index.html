@@ -246,6 +246,7 @@
   #overlay.paused #start { display: none; }
   #overlay.paused .keys { display: none; }
   #overlay.paused .note { display: none; }
+  #overlay.paused #best-line { display: none; }
 
   .result-line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(160, 232, 220, 0.1); font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.08em; color: rgba(238, 247, 244, 0.7); }
   .result-line b { color: var(--paper); font-weight: 500; }
@@ -253,7 +254,19 @@
   .result-total span { font-family: ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--mint); }
   .result-total strong { display: block; font-size: 52px; font-weight: 600; letter-spacing: 0.08em; color: var(--amber); line-height: 1.15; }
   #result-card[hidden], #start-card[hidden] { display: none; }
-  #result-card h1 { font-size: clamp(34px, 6vw, 62px); }
+  #result-card { max-width: 760px; }
+  #result-card h1 { font-size: clamp(28px, 4.2vw, 46px); line-height: 1.1; }
+  #result-best-line {
+    display: flex; align-items: baseline; gap: 10px; margin: 0 0 20px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.14em;
+    text-transform: uppercase; color: rgba(238, 247, 244, 0.55);
+  }
+  #result-best-line b { font-size: 18px; color: var(--mint); letter-spacing: 0.08em; }
+  #result-best-line i {
+    font-style: normal; font-size: 9px; letter-spacing: 0.18em; padding: 2px 7px;
+    border-radius: 999px; color: #10201d; background: var(--amber);
+  }
+  #again-note { margin-top: 14px; color: rgba(238, 247, 244, 0.4); letter-spacing: 0.14em; }
 </style>
 </head>
 <body>
@@ -313,6 +326,7 @@
       <span><b>Left click</b> mine</span>
       <span><b>Right click</b> build</span>
       <span><b>1-5</b> pick a block</span>
+      <span><b>M</b> sound</span>
     </div>
     <div class="note">Your head under water drains twelve seconds of air. Esc lets go of the mouse.</div>
   </div>
@@ -323,7 +337,9 @@
     <p class="tag" id="result-tag"></p>
     <div id="result-lines"></div>
     <div class="result-total"><span>Final score</span><strong id="result-score">0</strong></div>
-    <button id="again">Dive again</button>
+    <div id="result-best-line"><span>Best score</span><b id="result-best">0</b><i id="result-fresh" hidden>new best</i></div>
+    <button id="again">Play again</button>
+    <div class="note" id="again-note">Press R or click to play again</div>
   </div>
 </div>
 

@@ -3,7 +3,8 @@
 // block under the crosshair, let the sea and its rules run, then paint. The run starts when the
 // player takes the mouse; the sea waits for nobody after that.
 
-import { saveBest } from './best.js';
+import { createAudio } from './audio.js';
+import { loadBest, saveBest } from './best.js';
 import { WORLD } from './config.js';
 import { createGame } from './game.js';
 import { createPlayer, updatePlayer } from './player/physics.js';
@@ -23,6 +24,7 @@ const { world, spawn, sites } = generateIsland(seed, WORLD.size, WORLD.height);
 const { renderer, scene, camera, water, waterMask, sky } = createScene(canvas, WORLD.size);
 const atlas = createBlockAtlas();
 const player = createPlayer(spawn);
+const audio = createAudio();
 
 let state = 'title'; // 'title' | 'playing' | 'paused' | 'won' | 'lost'
 let lastTime = performance.now();
@@ -45,18 +47,32 @@ const controls = createControls(canvas, camera, {
 });
 
 const ui = createUI(atlas, {
-  onStart: () => controls.lock(),
+  onStart: () => {
+    audio.unlock();
+    controls.lock();
+  },
   onRestart: () => window.location.reload(),
 });
-const game = createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas });
+const game = createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas, audio });
 
 document.getElementById('overlay').addEventListener('click', (event) => {
+  audio.unlock();
   if (event.target.closest('button')) return;
   if (!controls.isLocked()) controls.lock();
 });
 
+// Any key press is also a gesture: it is what lets the sound start.
+window.addEventListener('keydown', (event) => {
+  audio.unlock();
+  if (event.code === 'KeyM') {
+    ui.toast(audio.toggle() ? 'Sound off' : 'Sound on');
+  } else if (event.code === 'KeyR' && (state === 'won' || state === 'lost')) {
+    window.location.reload();
+  }
+});
+
 // A handle for the console and screenshot staging; the game plays without it.
-window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask };
+window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask, audio };
 
 // Face the nearest pearl: the first thing to do on this island is find one.
 function lookAtNearestPearl() {
@@ -110,12 +126,16 @@ if (shot) {
 function endRun() {
   state = game.rules.state; // 'won' | 'lost'
   if (document.pointerLockElement) document.exitPointerLock();
+  const before = loadBest();
   const best = saveBest(game.score.total);
+  const fresh = game.score.total > 0 && game.score.total > before;
+  audio.play(state === 'won' ? 'win' : 'drown');
   ui.setBest(best);
   ui.showResult({
     won: state === 'won',
     score: game.score.total,
     best,
+    fresh,
     seconds: game.score.seconds,
     pearls: game.score.pearls,
     coral: game.score.coral,
@@ -159,6 +179,7 @@ function frame(now) {
 
   sky.position.copy(camera.position);
   ui.setUnderwater(headWet);
+  audio.setUnderwater(headWet);
   ui.setHotbar(game.inventory, game.selected);
   ui.setTide(game.tide);
   if (game.rules.pearls > lastPearls) {
