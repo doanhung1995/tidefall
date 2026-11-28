@@ -21,7 +21,7 @@ const seed = Number.isInteger(seedParam) ? seedParam : 20261128;
 
 const canvas = document.getElementById('game');
 const { world, spawn, sites } = generateIsland(seed, WORLD.size, WORLD.height);
-const { renderer, scene, camera, water, waterMask, sky } = createScene(canvas, WORLD.size);
+const { renderer, scene, camera, water, waterMask, sky, setUnderwater } = createScene(canvas, WORLD.size);
 const atlas = createBlockAtlas();
 const player = createPlayer(spawn);
 const audio = createAudio();
@@ -180,6 +180,7 @@ function frame(now) {
   sky.position.copy(camera.position);
   ui.setUnderwater(headWet);
   audio.setUnderwater(headWet);
+  setUnderwater(headWet, dt);
   ui.setHotbar(game.inventory, game.selected);
   ui.setTide(game.tide);
   if (game.rules.pearls > lastPearls) {

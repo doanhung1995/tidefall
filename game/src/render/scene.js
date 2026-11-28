@@ -37,6 +37,22 @@ export function createScene(canvas, seaSize) {
   scene.userData.water = water.mesh;
   scene.add(createSeaFloor(seaSize));
 
+  // The sea should close in around your head. Fog turns teal and short, and the surface above
+  // goes with it, so a dive reads as a dive and not as a bright desert with a roof.
+  const airFog = new THREE.Color(RENDER.fogColor);
+  const murkFog = new THREE.Color(0x1d6f86);
+  let murk = 0;
+  function setUnderwater(on, dt) {
+    murk += ((on ? 1 : 0) - murk) * Math.min(1, dt * 5);
+    scene.fog.color.copy(airFog).lerp(murkFog, murk);
+    scene.fog.near = RENDER.fogNear + (1.2 - RENDER.fogNear) * murk;
+    scene.fog.far = RENDER.fogFar + (30 - RENDER.fogFar) * murk;
+    const uniforms = water.material.uniforms;
+    uniforms.uFogColor.value.copy(airFog).lerp(murkFog, murk);
+    uniforms.uFogNear.value = RENDER.fogNear + (1.2 - RENDER.fogNear) * murk;
+    uniforms.uFogFar.value = RENDER.fogFar + 40 + (30 - RENDER.fogFar - 40) * murk;
+  }
+
   function resize() {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -44,7 +60,7 @@ export function createScene(canvas, seaSize) {
   }
   window.addEventListener('resize', resize);
 
-  return { renderer, scene, camera, water, sun, sky, waterMask };
+  return { renderer, scene, camera, water, sun, sky, waterMask, setUnderwater };
 }
 
 /** One byte per column: 1 where the sea surface is open, 0 where a wall or a roof keeps it out. */
