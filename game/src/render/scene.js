@@ -18,12 +18,16 @@ export function createScene(canvas, seaSize) {
   const camera = new THREE.PerspectiveCamera(RENDER.fov, window.innerWidth / window.innerHeight, 0.1, 420);
   camera.rotation.order = 'YXZ';
 
-  const sun = new THREE.DirectionalLight(0xfff2d8, 3.0);
-  sun.position.set(62, 84, 44);
+  const [sx, sy, sz] = RENDER.sunDir;
+  const sun = new THREE.DirectionalLight(0xffd2a6, 3.3);
+  sun.position.set(sx * 120, sy * 120, sz * 120);
   scene.add(sun);
 
-  const hemi = new THREE.HemisphereLight(0xd6efea, 0x66795f, 1.7);
+  // Sky warmth from above, lagoon bounce from below: soft enough that no face goes black.
+  const hemi = new THREE.HemisphereLight(0xffd0ae, 0x557a72, 1.85);
   scene.add(hemi);
+  const fill = new THREE.AmbientLight(0x9a8ea6, 0.45);
+  scene.add(fill);
 
   const sky = createSky();
   scene.add(sky);
@@ -69,7 +73,9 @@ function createSky() {
     uniforms: {
       uTop: { value: new THREE.Color(RENDER.skyTop) },
       uHorizon: { value: new THREE.Color(RENDER.skyHorizon) },
-      uSun: { value: new THREE.Color(0xfff3cf) },
+      uGlow: { value: new THREE.Color(RENDER.skyGlow) },
+      uSun: { value: new THREE.Color(RENDER.sunColor) },
+      uSunDir: { value: new THREE.Vector3(...RENDER.sunDir).normalize() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -81,14 +87,22 @@ function createSky() {
     fragmentShader: /* glsl */ `
       uniform vec3 uTop;
       uniform vec3 uHorizon;
+      uniform vec3 uGlow;
       uniform vec3 uSun;
+      uniform vec3 uSunDir;
       varying vec3 vDir;
       void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uTop, pow(h, 0.72));
-        float disc = pow(max(dot(normalize(vDir), normalize(vec3(-0.55, 0.6, -0.42))), 0.0), 220.0);
-        float haze = pow(max(dot(normalize(vDir), normalize(vec3(-0.55, 0.6, -0.42))), 0.0), 12.0);
-        col = mix(col, uSun, haze * 0.22 + disc * 0.9);
+        vec3 dir = normalize(vDir);
+        float h = clamp(dir.y, 0.0, 1.0);
+        // Indigo overhead, apricot at the waterline, and a broad warm band just above it.
+        vec3 col = mix(uHorizon, uTop, pow(h, 0.62));
+        col = mix(col, uGlow, pow(1.0 - h, 3.4) * 0.55);
+        // The sun sits low over the sea: a small hard disc inside a wide soft flare.
+        float d = max(dot(dir, uSunDir), 0.0);
+        col = mix(col, uSun, pow(d, 9.0) * 0.26 + pow(d, 420.0) * 0.95);
+        // A faint rose seam along the horizon, where the last light lands on the haze.
+        float seam = exp(-abs(dir.y) * 24.0);
+        col += vec3(0.2, 0.07, 0.04) * seam * (0.4 + 0.6 * pow(max(dot(dir, uSunDir), 0.0), 2.0));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -105,7 +119,7 @@ function createSeaFloor(seaSize) {
   const span = seaSize + 1200;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(span, span),
-    new THREE.MeshBasicMaterial({ color: 0x14484e }),
+    new THREE.MeshBasicMaterial({ color: 0x1a5560 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(seaSize / 2, 0.4, seaSize / 2);
@@ -122,8 +136,10 @@ function createWater(seaSize, mask) {
     side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
-      uDeep: { value: new THREE.Color(0x1b6a76) },
-      uShallow: { value: new THREE.Color(0x63bdae) },
+      uDeep: { value: new THREE.Color(0x115a6e) },
+      uShallow: { value: new THREE.Color(0x58bfae) },
+      uSunDir: { value: new THREE.Vector3(...RENDER.sunDir).normalize() },
+      uSunColor: { value: new THREE.Color(0xffd9a8) },
       uSky: { value: new THREE.Color(RENDER.skyHorizon) },
       uFogColor: { value: new THREE.Color(RENDER.fogColor) },
       uFogNear: { value: RENDER.fogNear },
@@ -152,6 +168,8 @@ function createWater(seaSize, mask) {
       uniform vec3 uDeep;
       uniform vec3 uShallow;
       uniform vec3 uSky;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
       uniform vec3 uFogColor;
       uniform float uFogNear;
       uniform float uFogFar;
@@ -163,8 +181,19 @@ function createWater(seaSize, mask) {
         // Outside the island's square the open sea runs to the horizon; inside it, only the
         // columns the tide has flooded show a surface.
         float wet = 1.0;
+        float shore = 0.0;
         if (vWorld.x >= 0.0 && vWorld.z >= 0.0 && vWorld.x < uMapSize && vWorld.z < uMapSize) {
-          wet = texture2D(uMask, vec2(vWorld.x / uMapSize, vWorld.z / uMapSize)).r;
+          vec2 uv = vec2(vWorld.x / uMapSize, vWorld.z / uMapSize);
+          wet = texture2D(uMask, uv).r;
+          // Foam wherever a neighbour column is dry: it traces the coast, and every coral dam.
+          vec2 texel = vec2(1.0 / uMapSize, 0.0);
+          float east = 1.0 - texture2D(uMask, uv + texel).r;
+          float west = 1.0 - texture2D(uMask, uv - texel).r;
+          vec2 texelZ = vec2(0.0, 1.0 / uMapSize);
+          float south = 1.0 - texture2D(uMask, uv + texelZ).r;
+          float north = 1.0 - texture2D(uMask, uv - texelZ).r;
+          shore = max(max(east, west), max(south, north));
+          shore *= step(0.02, uv.x) * step(uv.x, 0.98) * step(0.02, uv.y) * step(uv.y, 0.98);
         }
         if (wet < 0.5) discard;
         vec3 viewDir = normalize(cameraPosition - vWorld);
@@ -172,13 +201,20 @@ function createWater(seaSize, mask) {
         float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
         vec3 col = mix(uDeep, uShallow, 0.35 + vWave * 2.2);
         // A slow glint grid, only close by, so the far water does not alias into rain.
-        float near = 1.0 - smoothstep(24.0, 80.0, distance);
+        float near = 1.0 - smoothstep(12.0, 42.0, distance);
         float glint = sin(vWorld.x * 5.3 + uTime * 1.5) * sin(vWorld.z * 4.6 - uTime * 1.15);
-        col += vec3(0.4, 0.6, 0.56) * smoothstep(0.86, 1.0, glint) * near * (1.0 - fresnel);
-        col = mix(col, uSky, fresnel * 0.55);
-        float alpha = mix(0.45, 0.8, fresnel);
+        col += vec3(0.4, 0.6, 0.56) * smoothstep(0.9, 1.0, glint) * near * (1.0 - fresnel) * 0.8;
+        // The sun's road: a long warm shimmer running from the waterline toward the viewer.
+        vec3 bounce = reflect(-viewDir, vec3(0.0, 1.0, 0.0));
+        float toward = max(dot(bounce, uSunDir), 0.0);
+        float chop = 0.72 + 0.28 * sin(vWorld.x * 1.9 + uTime * 1.7) * sin(vWorld.z * 1.4 - uTime * 1.3);
+        col += uSunColor * (pow(toward, 110.0) * 1.25 + pow(toward, 9.0) * 0.2) * chop;
+        col = mix(col, uSky, fresnel * 0.18);
+        float alpha = mix(0.9, 0.97, fresnel);
         float fog = smoothstep(uFogNear, uFogFar, distance);
-        col = mix(col, uFogColor, fog * 0.92);
+        // Foam sits on top of the fog: a coast should stay a coast all the way to the haze.
+        col = mix(col, vec3(0.94, 0.99, 0.97), shore * 0.42 * (1.0 - fog * 0.5));
+        col = mix(col, uFogColor, fog * 0.35);
         alpha = mix(alpha, 1.0, fog);
         gl_FragColor = vec4(col, alpha);
       }

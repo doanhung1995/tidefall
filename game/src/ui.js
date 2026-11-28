@@ -3,6 +3,8 @@
 // set by the game and never touches blocks or three.js.
 
 import { HOTBAR, RULES, WORLD } from './config.js';
+import { loadBest } from './best.js';
+import { createLogo } from './logo.js';
 import { BLOCKS, blockName } from './world/blocks.js';
 
 const two = (n) => String(n).padStart(2, '0');
@@ -29,6 +31,9 @@ export function createUI(atlas, { onStart, onRestart }) {
   const breathFill = document.getElementById('breath-fill');
   const breathLabel = document.getElementById('breath-label');
   const danger = document.getElementById('danger');
+  const bestValue = document.getElementById('best-value');
+  const logo = createLogo(document.getElementById('logo'));
+  let best = loadBest();
 
   const pips = [];
   for (let i = 0; i < WORLD.pearls; i += 1) {
@@ -75,7 +80,17 @@ export function createUI(atlas, { onStart, onRestart }) {
       overlay.classList.remove('hidden', 'paused', 'ended');
       startCard.hidden = false;
       resultCard.hidden = true;
+      this.setBest(best);
       this.hideHud();
+    },
+    /** The wordmark breathes while the card is up; called once a frame by the loop. */
+    drawLogo(time) {
+      if (startCard.hidden || overlay.classList.contains('hidden')) return;
+      logo.draw(time);
+    },
+    setBest(value) {
+      best = Math.max(best, value);
+      bestValue.textContent = String(best);
     },
     showPause() {
       overlay.classList.add('paused');

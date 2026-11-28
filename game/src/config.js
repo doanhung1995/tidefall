@@ -39,12 +39,16 @@ export const RULES = {
 };
 
 export const RENDER = {
-  fogNear: 58,
-  fogFar: 165,
+  fogNear: 54,
+  fogFar: 158,
   fov: 74,
-  skyTop: 0x2d7f9c,
-  skyHorizon: 0xd7ece7,
-  fogColor: 0xbfe0dc,
+  // A late warm sun: indigo overhead, apricot at the waterline, and haze that leans peach.
+  skyTop: 0x232c56,
+  skyHorizon: 0xffb27a,
+  skyGlow: 0xffd9a4,
+  sunColor: 0xfff0cd,
+  fogColor: 0xe7b18d,
+  sunDir: [-0.58, 0.3, -0.76],
 };
 
 export const HOTBAR = [1, 2, 4, 5, 6]; // sand, tide grass, slate, driftwood, salt leaves

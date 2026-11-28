@@ -3,6 +3,7 @@
 // block under the crosshair, let the sea and its rules run, then paint. The run starts when the
 // player takes the mouse; the sea waits for nobody after that.
 
+import { saveBest } from './best.js';
 import { WORLD } from './config.js';
 import { createGame } from './game.js';
 import { createPlayer, updatePlayer } from './player/physics.js';
@@ -30,6 +31,8 @@ const controls = createControls(canvas, camera, {
   onLockChange(locked) {
     if (state === 'won' || state === 'lost') return;
     if (locked) {
+      // Coming in from the title, the orbit hands the view back to the body on the beach.
+      if (state === 'title') lookAtNearestPearl();
       state = 'playing';
       ui.hideOverlay();
     } else if (state === 'playing') {
@@ -53,16 +56,37 @@ document.getElementById('overlay').addEventListener('click', (event) => {
 // A handle for the console and screenshot staging; the game plays without it.
 window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask };
 
-camera.position.set(player.x, player.y + player.eye, player.z);
-// Face the nearest pearl: the first thing to do on this island is find one. 
-const nearest = sites.reduce((best, site) => {
-  const d = Math.hypot(site.x - spawn.x, site.z - spawn.z);
-  return d < best.d ? { site, d } : best;
-}, { site: sites[0], d: Infinity }).site;
-const toX = nearest.x + 0.5 - spawn.x;
-const toZ = nearest.z + 0.5 - spawn.z;
-controls.setLook(Math.atan2(-toX, -toZ), -0.3);
+// Face the nearest pearl: the first thing to do on this island is find one.
+function lookAtNearestPearl() {
+  camera.position.set(player.x, player.y + player.eye, player.z);
+  const nearest = sites.reduce((bestSite, site) => {
+    const d = Math.hypot(site.x - spawn.x, site.z - spawn.z);
+    return d < bestSite.d ? { site, d } : bestSite;
+  }, { site: sites[0], d: Infinity }).site;
+  const toX = nearest.x + 0.5 - spawn.x;
+  const toZ = nearest.z + 0.5 - spawn.z;
+  controls.setLook(Math.atan2(-toX, -toZ), -0.3);
+}
+lookAtNearestPearl();
 sky.position.copy(camera.position);
+
+// The title screen's slow orbit: the whole island and the sea it is losing, from out over the water.
+const ISLAND = WORLD.size / 2;
+let orbitAngle = 0.7;
+function orbitTitleCamera(dt) {
+  orbitAngle += dt * 0.055;
+  const radius = 76;
+  camera.position.set(
+    ISLAND + Math.cos(orbitAngle) * radius,
+    39 + Math.sin(orbitAngle * 0.7) * 7,
+    ISLAND + Math.sin(orbitAngle) * radius,
+  );
+  camera.lookAt(ISLAND, 12, ISLAND);
+}
+if (state === 'title') {
+  orbitTitleCamera(0);
+  camera.lookAt(ISLAND, 12, ISLAND);
+}
 
 ui.showTitle();
 ui.setHotbar(game.inventory, game.selected);
@@ -80,9 +104,12 @@ if (shot) stageShot(shot, { world, game, camera, controls, ui, player });
 function endRun() {
   state = game.rules.state; // 'won' | 'lost'
   if (document.pointerLockElement) document.exitPointerLock();
+  const best = saveBest(game.score.total);
+  ui.setBest(best);
   ui.showResult({
     won: state === 'won',
     score: game.score.total,
+    best,
     seconds: game.score.seconds,
     pearls: game.score.pearls,
     coral: game.score.coral,
@@ -109,7 +136,9 @@ function frame(now) {
   } else {
     // The sea keeps breathing behind the cards; nobody is swimming, so nothing is spent.
     water.material.uniforms.uTime.value += dt * 0.7;
+    if (state === 'title') orbitTitleCamera(dt);
     headWet = game.tide.isHeadWet(camera.position);
+    ui.drawLogo(now / 1000);
   }
 
   sky.position.copy(camera.position);

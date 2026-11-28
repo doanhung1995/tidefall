@@ -177,9 +177,9 @@
   #overlay {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background:
-      radial-gradient(66% 58% at 50% 44%, rgba(3, 18, 22, 0.6), rgba(3, 18, 22, 0.16) 78%),
-      linear-gradient(180deg, rgba(3, 18, 22, 0.3), rgba(3, 18, 22, 0.74));
-    backdrop-filter: blur(2.5px);
+      radial-gradient(72% 64% at 50% 44%, rgba(26, 12, 20, 0.3), rgba(14, 8, 18, 0.06) 76%),
+      linear-gradient(180deg, rgba(20, 10, 20, 0.16), rgba(10, 7, 16, 0.5));
+    backdrop-filter: blur(1.2px) saturate(1.05);
     transition: opacity 260ms ease;
     z-index: 10;
   }
@@ -195,8 +195,21 @@
     text-shadow: 0 6px 40px rgba(0, 0, 0, 0.55);
   }
   h1 em { font-style: normal; color: var(--amber); }
-  .tag { margin: 0 auto 26px; max-width: 500px; font-size: 15px; line-height: 1.65; color: rgba(238, 247, 244, 0.74); }
-  .rule { width: 64px; height: 1px; margin: 22px auto; background: var(--line); }
+  #logo {
+    display: block; width: 100%; height: clamp(96px, 15vw, 168px);
+    margin: 4px 0 2px;
+  }
+  .tag {
+    margin: 0 auto 18px; max-width: 500px; font-size: 15px; line-height: 1.65;
+    color: rgba(244, 250, 248, 0.82); text-shadow: 0 2px 14px rgba(8, 4, 10, 0.75);
+  }
+  .rule { width: 64px; height: 1px; margin: 20px auto; background: var(--line); }
+  #best-line {
+    margin: 0 auto 22px; text-shadow: 0 2px 12px rgba(8, 4, 10, 0.7); font-family: ui-monospace, Menlo, monospace;
+    font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: rgba(238, 247, 244, 0.62);
+  }
+  #best-line b { color: var(--amber); font-size: 13px; letter-spacing: 0.1em; margin-left: 8px; }
   button {
     font: inherit; font-size: 13px; letter-spacing: 0.24em; text-transform: uppercase;
     color: var(--ink); background: var(--amber); border: 0; border-radius: 3px;
@@ -267,15 +280,15 @@
 <div id="overlay">
   <div class="card" id="start-card">
     <div class="eyebrow">Six pearls under a climbing sea</div>
-    <h1>TIDE<em>FALL</em></h1>
+    <h1><canvas id="logo" role="img" aria-label="TIDEFALL"></canvas></h1>
     <p class="tag" id="overlay-tag">
       The treasure is under the water. The sea climbs a block every forty seconds, then faster, and
       sand it touches dissolves. Anything you build in the water turns to coral in five seconds —
       coral cannot be broken and water cannot pass it, so a dam, not a tower, is what saves you.
       Dive for six pearls, or wall the sea out of a pocket and stand in it dry.
     </p>
-    <div class="rule"></div>
-    <button id="start">Enter the island</button>
+    <div id="best-line">Best score<b id="best-value">0</b></div>
+    <button id="start">Click to play</button>
     <div id="pause-hint">Click to return to the island</div>
     <div class="keys">
       <span><b>WASD</b> walk / swim</span>
