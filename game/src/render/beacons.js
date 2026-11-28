@@ -29,15 +29,16 @@ function gradientTexture() {
 
 export function createPearlBeacons(scene, sites) {
   const texture = gradientTexture();
-  const geometry = new THREE.PlaneGeometry(2.6, 13);
+  const geometry = new THREE.PlaneGeometry(1.5, 13);
   const group = new THREE.Group();
   const beams = [];
 
   for (const site of sites) {
     const material = new THREE.MeshBasicMaterial({
       map: texture,
+      color: 0x9fe4ff,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.2,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
@@ -57,7 +58,7 @@ export function createPearlBeacons(scene, sites) {
 
   return {
     tick(time) {
-      const pulse = 0.34 + Math.sin(time * 1.6) * 0.12;
+      const pulse = 0.17 + Math.sin(time * 1.6) * 0.05;
       for (const entry of beams) {
         entry.material.opacity = entry.beam.visible ? pulse : 0;
         entry.beam.position.y = 11.4 + Math.sin(time * 0.9 + entry.x) * 0.35;

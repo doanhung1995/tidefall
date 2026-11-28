@@ -226,7 +226,7 @@ function createWater(seaSize, mask) {
         float alpha = mix(0.9, 0.97, fresnel);
         float fog = smoothstep(uFogNear, uFogFar, distance);
         // Foam sits on top of the fog: a coast should stay a coast all the way to the haze.
-        col = mix(col, vec3(0.94, 0.99, 0.97), shore * 0.42 * (1.0 - fog * 0.5));
+        col = mix(col, vec3(0.94, 0.99, 0.97), shore * 0.34 * (1.0 - fog * 0.5));
         col = mix(col, uFogColor, fog * 0.35);
         alpha = mix(alpha, 1.0, fog);
         gl_FragColor = vec4(col, alpha);

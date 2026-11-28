@@ -216,7 +216,9 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
       maskVersion = tide.version;
       waterMask.upload(tide.mask);
     }
-    water.mesh.position.y = tide.level;
+    // A few centimetres under the tide height: the surface then never sits exactly on a block
+    // top, which is what painted those flat white plates along the shoreline.
+    water.mesh.position.y = tide.level - 0.04;
 
     const dissolved = erosion.update(dt);
     if (dissolved) {
