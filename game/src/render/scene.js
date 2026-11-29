@@ -132,10 +132,10 @@ function createSky() {
 function createSeaFloor(seaSize) {
   // A dark plate just under the island's own seabed: it hides the world's square edge beneath
   // the water and gives the open sea some depth.
-  const span = seaSize + 1200;
+  const span = seaSize + 4000;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(span, span),
-    new THREE.MeshBasicMaterial({ color: 0x1a5560 }),
+    new THREE.MeshBasicMaterial({ color: 0x1a5560, fog: true }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(seaSize / 2, 0.4, seaSize / 2);
@@ -144,7 +144,7 @@ function createSeaFloor(seaSize) {
 }
 
 function createWater(seaSize, mask) {
-  const span = seaSize + 1200;
+  const span = seaSize + 4000;
   const geometry = new THREE.PlaneGeometry(span, span, 72, 72);
   const material = new THREE.ShaderMaterial({
     transparent: true,

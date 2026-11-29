@@ -58,7 +58,7 @@ export function createPearlBeacons(scene, sites) {
 
   return {
     tick(time) {
-      const pulse = 0.17 + Math.sin(time * 1.6) * 0.05;
+      const pulse = 0.12 + Math.sin(time * 1.6) * 0.04;
       for (const entry of beams) {
         entry.material.opacity = entry.beam.visible ? pulse : 0;
         entry.beam.position.y = 11.4 + Math.sin(time * 0.9 + entry.x) * 0.35;
