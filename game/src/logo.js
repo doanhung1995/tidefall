@@ -19,7 +19,7 @@ export function createLogo(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     width = rect.width;
     height = rect.height;
-    size = Math.min(width / 5.4, height * 0.72);
+    size = Math.min(width / 6.6, height * 0.72);
   }
 
   function draw(time) {

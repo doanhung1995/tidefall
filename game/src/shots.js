@@ -4,6 +4,9 @@
 
 import { CORAL, PEARL, AIR } from './world/blocks.js';
 
+const SAND = 1;
+const STONE = 4;
+
 function lookAt(controls, camera, x, y, z) {
   const dx = x - camera.position.x;
   const dy = y - camera.position.y;
@@ -22,36 +25,34 @@ export function stageShot(name, { world, game, camera, controls, ui, player }) {
   ui.showHud();
 
   const reef = game.sites.find((site) => site.kind === 'reef') ?? game.sites[1];
-  const grotto = game.sites.find((site) => site.kind === 'grotto') ?? game.sites[0];
 
   if (name === 'play') {
-    // Mid-game: the tide climbing over a beach, the shore just starting to dissolve.
     game.tide.stage(5, 6);
     camera.position.set(reef.x + 9, 7.6, reef.z + 11);
     lookAt(controls, camera, reef.x + 2, 4.6, reef.z - 1);
   } else if (name === 'build') {
-    // A dry pocket below sea level, walled in with coral, a pearl just beyond the dam.
-    game.tide.stage(9, 12);
     const cx = reef.x;
     const cz = reef.z;
-    // Coral dam: a U open on the +z side, tall enough that the sea cannot spill over.
-    for (let x = cx - 3; x <= cx + 3; x += 1) {
-      for (let y = 2; y <= 11; y += 1) world.set(x, y, cz, CORAL);
+    game.tide.stage(4, 8);
+    for (let x = cx - 2; x <= cx + 2; x += 1) {
+      for (let z = cz + 1; z <= cz + 3; z += 1) world.set(x, 5, z, STONE);
     }
-    for (let z = cz; z <= cz + 3; z += 1) {
-      for (let y = 2; y <= 11; y += 1) {
-        world.set(cx - 3, y, z, CORAL);
-        world.set(cx + 3, y, z, CORAL);
-      }
+    world.set(cx, 5, cz + 2, SAND);
+    for (let x = cx - 2; x <= cx + 2; x += 1) {
+      for (let y = 2; y <= 6; y += 1) world.set(x, y, cz, CORAL);
     }
-    // A pearl resting on the sea floor just beyond the dam, in view.
-    world.set(cx, 2, cz - 2, PEARL);
+    for (let x = cx - 2; x <= cx + 2; x += 1) {
+      for (let z = cz - 3; z <= cz - 1; z += 1) world.set(x, 1, z, SAND);
+    }
+    world.set(cx, 6, cz + 2, PEARL);
+    game.tide.markDirty();
     game.forceRebuild();
-    camera.position.set(cx, 3.6, cz + 2.2);
-    lookAt(controls, camera, cx, 2.4, cz - 2);
+    camera.position.set(cx, 8.0, cz + 9.0);
+    lookAt(controls, camera, cx, 3.0, cz - 2);
   } else if (name === 'end') {
-    // The bell rings: six pearls, the run won.
-    game.tide.stage(12, 18);
+    game.tide.stage(14, 20);
+    game.score.tick(240);
+    game.score.addCoral(12);
     for (let i = 0; i < 6; i += 1) game.rules.collectPearl();
     ui.showResult({
       won: true,
@@ -59,7 +60,7 @@ export function stageShot(name, { world, game, camera, controls, ui, player }) {
       best: Math.max(game.score.total, 0),
       fresh: true,
       seconds: game.score.seconds,
-      pearls: game.score.pearls,
+      pearls: game.rules.pearls,
       coral: game.score.coral,
     });
   }

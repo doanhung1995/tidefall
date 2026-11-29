@@ -129,7 +129,7 @@ export function createUI(atlas, { onStart, onRestart }) {
         : 'Your air ran out under the line. A sealed coral pocket would have kept you dry down there.';
       document.getElementById('result-lines').innerHTML = [
         ['Seconds survived', String(seconds)],
-        [`Pearls × ${RULES.pearlScore}`, `${pearls}`],
+        [`Pearls × ${RULES.pearlScore}`, `${pearls * RULES.pearlScore}`],
         [`Coral grown × ${RULES.coralScore}`, `${coral}`],
       ]
         .map(([label, value]) => `<div class="result-line"><span>${label}</span><b>${value}</b></div>`)
