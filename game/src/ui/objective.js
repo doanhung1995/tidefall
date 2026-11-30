@@ -15,6 +15,7 @@ export function createObjective() {
   panel.style.backdropFilter = 'blur(8px)';
   panel.style.fontFamily = 'ui-monospace, Menlo, monospace';
   panel.style.pointerEvents = 'none';
+  panel.style.display = 'none';
 
   const name = document.createElement('div');
   name.style.fontSize = '11px';
@@ -46,11 +47,16 @@ export function createObjective() {
   document.body.appendChild(panel);
 
   function set(levelName, goalText, pearlsThisTide, pearlsPerTide) {
+    panel.style.display = 'block';
     name.textContent = levelName;
     goal.textContent = goalText;
     const pct = Math.min(100, (pearlsThisTide / Math.max(1, pearlsPerTide)) * 100);
     fill.style.width = pct + '%';
   }
 
-  return { set, panel };
+  function hide() {
+    panel.style.display = 'none';
+  }
+
+  return { set, hide, panel };
 }

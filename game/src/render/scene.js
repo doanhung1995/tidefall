@@ -40,17 +40,32 @@ export function createScene(canvas, seaSize) {
   // The sea should close in around your head. Fog turns teal and short, and the surface above
   // goes with it, so a dive reads as a dive and not as a bright desert with a roof.
   const airFog = new THREE.Color(RENDER.fogColor);
+  let airNear = RENDER.fogNear;
+  let airFar = RENDER.fogFar;
   const murkFog = new THREE.Color(0x1d6f86);
   let murk = 0;
+
+  /** Night dives go almost black; the day lagoon stays a bright teal. */
+  function setMurk(colorHex) {
+    murkFog.setHex(colorHex);
+  }
+
+  /** Each tide brings its own haze; keep the air fog so a dive can still dissolve into murk. */
+  function setAirFog(colorHex, near, far) {
+    airFog.setHex(colorHex);
+    if (near != null) airNear = near;
+    if (far != null) airFar = far;
+  }
+
   function setUnderwater(on, dt) {
     murk += ((on ? 1 : 0) - murk) * Math.min(1, dt * 5);
     scene.fog.color.copy(airFog).lerp(murkFog, murk);
-    scene.fog.near = RENDER.fogNear + (1.2 - RENDER.fogNear) * murk;
-    scene.fog.far = RENDER.fogFar + (30 - RENDER.fogFar) * murk;
+    scene.fog.near = airNear + (1.2 - airNear) * murk;
+    scene.fog.far = airFar + (30 - airFar) * murk;
     const uniforms = water.material.uniforms;
     uniforms.uFogColor.value.copy(airFog).lerp(murkFog, murk);
-    uniforms.uFogNear.value = RENDER.fogNear + (1.2 - RENDER.fogNear) * murk;
-    uniforms.uFogFar.value = RENDER.fogFar + 40 + (30 - RENDER.fogFar - 40) * murk;
+    uniforms.uFogNear.value = airNear + (1.2 - airNear) * murk;
+    uniforms.uFogFar.value = airFar + 40 + (30 - airFar - 40) * murk;
   }
 
   function resize() {
@@ -60,7 +75,7 @@ export function createScene(canvas, seaSize) {
   }
   window.addEventListener('resize', resize);
 
-  return { renderer, scene, camera, water, sun, sky, waterMask, setUnderwater };
+  return { renderer, scene, camera, water, sun, hemi, sky, waterMask, setUnderwater, setAirFog, setMurk };
 }
 
 /** One byte per column: 1 where the sea surface is open, 0 where a wall or a roof keeps it out. */

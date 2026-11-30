@@ -113,7 +113,7 @@ export function createUI(atlas, { onStart, onRestart }) {
       overlay.classList.remove('paused');
       this.showHud();
     },
-    showResult({ won, score, best, fresh, seconds, pearls, pearlPoints, coral, damPoints, damBlocks }) {
+    showResult({ won, score, best, fresh, seconds, pearls, pearlPoints, coral, damPoints, damBlocks, tide = 1, tideName = '', tideCount = 3 }) {
       overlay.classList.remove('hidden', 'paused');
       overlay.classList.add('ended');
       startCard.hidden = true;
@@ -127,11 +127,14 @@ export function createUI(atlas, { onStart, onRestart }) {
       document.getElementById('result-tag').textContent = won
         ? 'The last pearl comes up and the tide bell rings through the water. The sea lets go of the island.'
         : 'Your air ran out under the line. A sealed coral pocket would have kept you dry down there.';
+      document.getElementById('result-meta').textContent =
+        `Tide ${tide} of ${tideCount}${tideName ? ` · ${tideName}` : ''} · ${pearls} pearl${pearls === 1 ? '' : 's'} raised`;
+      // The four point lines sum exactly to the final score; the tide line above carries no points.
       document.getElementById('result-lines').innerHTML = [
+        [`Pearls · ${pearls} × ${RULES.pearlScore} × ${tide}`, String(pearlPoints ?? pearls * RULES.pearlScore)],
+        [`Dry blocks · ${damBlocks ?? 0} × 10 × ${tide}`, String(damPoints ?? 0)],
+        [`Coral grown · ${coral} × ${RULES.coralScore}`, String(coral * RULES.coralScore)],
         ['Seconds survived', String(seconds)],
-        ['Pearls (combo)', String(pearlPoints ?? pearls * RULES.pearlScore)],
-        [`Coral grown × ${RULES.coralScore}`, String(coral * RULES.coralScore)],
-        ['Dam bonus', String(damPoints ?? 0)],
       ]
         .map(([label, value]) => `<div class="result-line"><span>${label}</span><b>${value}</b></div>`)
         .join('');

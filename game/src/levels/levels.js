@@ -20,6 +20,9 @@ export const LEVELS = [
       fogNear: 54,
       fogFar: 158,
       sunDir: [-0.58, 0.3, -0.76],
+      sunIntensity: 3.3,
+      hemiIntensity: 1.85,
+      murk: 0x1d6f86,
     },
   },
   {
@@ -41,6 +44,9 @@ export const LEVELS = [
       fogNear: 46,
       fogFar: 140,
       sunDir: [-0.4, 0.22, -0.82],
+      sunIntensity: 2.5,
+      hemiIntensity: 1.5,
+      murk: 0x155a70,
     },
   },
   {
@@ -62,6 +68,9 @@ export const LEVELS = [
       fogNear: 34,
       fogFar: 110,
       sunDir: [-0.3, 0.4, -0.8],
+      sunIntensity: 1.15,
+      hemiIntensity: 0.85,
+      murk: 0x0a2c40,
     },
   },
 ];

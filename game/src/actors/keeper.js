@@ -101,5 +101,16 @@ export function createKeeper(scene, position) {
     group.position.y = position.y + Math.sin((time || 0) * 1.4) * 0.02;
   }
 
-  return { group, speak, update };
+  function speakPersistent(key) {
+    const pool = LINES[key];
+    if (!pool || pool.length === 0) return;
+    const line = pool[0];
+    panel.textContent = 'Old Marrow: \u201c' + line + '\u201d';
+    panel.style.opacity = '1';
+  }
+  function hide() {
+    panel.style.opacity = '0';
+  }
+
+  return { group, speak, speakPersistent, hide, update };
 }

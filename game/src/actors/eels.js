@@ -34,7 +34,7 @@ export function createEels(scene, sites) {
       site,
       angle: Math.random() * Math.PI * 2,
       radius: 1.6 + Math.random() * 0.6,
-      depth: 2.2,
+      y: null, // an optional fixed depth, used when a shot needs the eel at the surface
       cooldown: 0,
       center: { x: site.x + 0.5, z: site.z + 0.5 },
     });
@@ -56,13 +56,9 @@ export function createEels(scene, sites) {
       eel.angle += dt * 0.9;
       eel.cooldown = Math.max(0, eel.cooldown - dt);
 
-      // Keep the eel under water: swim around the pearl at a fixed depth below the surface.
+      // Keep the eel under water, a body-length above the seabed and never above the surface.
       const surface = tide.level;
-      const swimY = Math.min(surface - 0.6, eel.center.y ? 0 : 0);
-      const targetY = Math.max(0.5, (world.get(eel.center.x | 0, 0, eel.center.z | 0) ? 1 : 1) + eel.depth);
-      // Simpler: orbit at a depth a couple of blocks below the pearl site's bed.
-      const baseY = 1.5;
-      const y = Math.min(surface - 0.5, baseY);
+      const y = eel.y ?? Math.max(1.2, Math.min(surface - 0.45, 2.6 + Math.sin(eel.angle * 0.7) * 0.25));
 
       // Target positions for each segment along the orbit.
       const positions = [];
@@ -77,13 +73,9 @@ export function createEels(scene, sites) {
       // Coral blocking: if a segment's cell is solid, hold the previous frame's position.
       for (let i = 0; i < SEGMENTS; i += 1) {
         const p = positions[i];
-        if (isBlocked(world, p.x, p.y, p.z)) {
-          // skip movement for this segment
-          continue;
-        }
-        eel.segments[i].position.set(p.x - eel.group.position.x, p.y - eel.group.position.y, p.z - eel.group.position.z);
+        if (isBlocked(world, p.x, p.y, p.z)) continue;
+        eel.segments[i].position.set(p.x, p.y, p.z);
       }
-      eel.group.position.set(0, 0, 0);
 
       // Collision with player.
       const head = eel.segments[0];

@@ -27,11 +27,14 @@ import { createDam } from './world/dam.js';
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const baseSeed = Number.isInteger(seedParam) ? seedParam : 20261128;
-const levelParam = Number.parseInt(params.get('level') ?? '1', 10);
+let levelParam = Number.parseInt(params.get('level') ?? '1', 10);
+const shotParam = params.get('shot');
+if (shotParam === 'hero') levelParam = 2;
+if (shotParam === 'dive' || shotParam === 'end') levelParam = 3;
 
 // Carryover state from a previous tide, or a fresh run.
 let progress = loadProgress();
-if (!progress || progress.baseSeed !== baseSeed || levelParam === 1) {
+if (!progress || progress.baseSeed !== baseSeed || levelParam === 1 || shotParam) {
   progress = resetProgress(baseSeed);
 }
 const level = startLevel(levelParam, baseSeed);
@@ -39,7 +42,7 @@ const levelSeed = baseSeed + (level.id - 1) * 7919;
 
 const canvas = document.getElementById('game');
 const { world, spawn, sites, heights } = generateIsland(levelSeed, WORLD.size, WORLD.height);
-const { renderer, scene, camera, water, waterMask, sky, setUnderwater, sun } = createScene(canvas, WORLD.size);
+const { renderer, scene, camera, water, waterMask, sky, setUnderwater, setAirFog, setMurk, sun, hemi } = createScene(canvas, WORLD.size);
 const atlas = createBlockAtlas();
 const player = createPlayer(spawn);
 const audio = createAudio();
@@ -134,6 +137,7 @@ function applyPalette(lvl) {
   scene.fog.color.setHex(p.fogColor);
   scene.fog.near = p.fogNear;
   scene.fog.far = p.fogFar;
+  setAirFog(p.fogColor, p.fogNear, p.fogFar);
   if (sky && sky.material && sky.material.uniforms) {
     const u = sky.material.uniforms;
     if (u.uTop) u.uTop.value.setHex(p.skyTop);
@@ -146,7 +150,10 @@ function applyPalette(lvl) {
     sun.color.setHex(p.sunColor);
     const [sx, sy, sz] = p.sunDir;
     sun.position.set(sx * 120, sy * 120, sz * 120);
+    if (p.sunIntensity) sun.intensity = p.sunIntensity;
   }
+  if (hemi && p.hemiIntensity) hemi.intensity = p.hemiIntensity;
+  if (p.murk) setMurk(p.murk);
   if (water && water.material && water.material.uniforms) {
     // tint water slightly per level
   }
@@ -203,11 +210,6 @@ if (state === 'title') {
 }
 
 ui.showTitle();
-// Tweak title card to show the current tide.
-try {
-  document.querySelector('#start-card .eyebrow').textContent = level.intro;
-  document.getElementById('overlay-tag').textContent = level.goal;
-} catch (e) {}
 ui.setHotbar(game.inventory, game.selected);
 ui.setPearls(game.rules.pearls);
 ui.setScore(game.score, level.id);
@@ -218,8 +220,16 @@ game.update(0, player, false);
 
 const shot = params.get('shot');
 if (shot) {
-  if (shot !== 'start') state = 'cinema';
-  stageShot(shot, { world, game, camera, controls, ui, player });
+  state = 'cinema';
+  try {
+    stageShot(shot, { world, game, camera, controls, ui, player, level, hearts, keeper, eels, banner, objective, minimap, scene, renderer, setUnderwater, renderHearts });
+  } catch (e) {
+    const d = document.createElement('div');
+    d.style.position='fixed'; d.style.top='0'; d.style.left='0'; d.style.zIndex='999'; d.style.color='red'; d.style.background='white'; d.style.padding='10px';
+    d.textContent = 'STAGE ERROR: ' + (e && e.stack ? e.stack : e);
+    document.body.appendChild(d);
+    console.error('STAGE ERROR', e);
+  }
 }
 
 let introShown = false;
@@ -250,9 +260,15 @@ function endRun(won) {
     coral: game.score.coral,
     damPoints: game.score.damPoints,
     damBlocks: game.score.damBlocks,
+    tide: level.id,
+    tideName: level.name,
+    tideCount: LEVELS.length,
   });
   // Reset progress for next fresh run.
   resetProgress(baseSeed);
+  objective.hide();
+  minimap.hide();
+  keeper.hide();
 }
 
 function frame(now) {
@@ -367,13 +383,15 @@ function frame(now) {
   ui.setUnderwater(headWet);
   audio.setUnderwater(headWet);
   setUnderwater(headWet, dt);
-  ui.setHotbar(game.inventory, game.selected);
-  ui.setTide(game.tide);
-  ui.setPearls(game.rules.pearls);
-  ui.setScore(game.score, level.id);
-  ui.setBreath(game.rules.breathPct, headWet, game.rules.over);
+  if (state !== 'cinema') {
+    ui.setHotbar(game.inventory, game.selected);
+    ui.setTide(game.tide);
+    ui.setPearls(game.rules.pearls);
+    ui.setScore(game.score, level.id);
+    ui.setBreath(game.rules.breathPct, headWet, game.rules.over);
+    ui.toast(game.takeMessage());
+  }
   renderHearts();
-  ui.toast(game.takeMessage());
 
   renderer.render(scene, camera);
 }

@@ -10,6 +10,7 @@ export function createBanner(audio) {
 
     node = document.createElement('div');
     node.textContent = text;
+    node.id = 'banner';
     node.style.position = 'fixed';
     node.style.left = '50%';
     node.style.top = '46%';
@@ -46,5 +47,30 @@ export function createBanner(audio) {
     }, 1600);
   }
 
-  return { show };
+  function showPersistent(text) {
+    if (node) node.remove();
+    node = document.createElement('div');
+    node.textContent = text;
+    node.id = 'banner';
+    node.style.position = 'fixed';
+    node.style.left = '50%';
+    node.style.top = '46%';
+    node.style.transform = 'translate(-50%, -50%) scale(1)';
+    node.style.zIndex = '25';
+    node.style.padding = '10px 22px';
+    node.style.background = 'rgba(8, 30, 36, 0.78)';
+    node.style.border = '1px solid rgba(255, 207, 122, 0.45)';
+    node.style.borderRadius = '4px';
+    node.style.backdropFilter = 'blur(6px)';
+    node.style.fontFamily = 'ui-monospace, Menlo, monospace';
+    node.style.fontSize = 'clamp(14px, 2.2vw, 22px)';
+    node.style.fontWeight = '700';
+    node.style.letterSpacing = '0.18em';
+    node.style.textTransform = 'uppercase';
+    node.style.color = '#ffcf7a';
+    node.style.textShadow = '0 2px 12px rgba(0,0,0,0.7)';
+    node.style.opacity = '1';
+    document.body.appendChild(node);
+  }
+  return { show, showPersistent };
 }

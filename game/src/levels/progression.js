@@ -90,7 +90,7 @@ export function currentLevel() {
   return levelAt(currentIndex);
 }
 
-export function currentIndex() {
+export function currentLevelIndex() {
   return currentIndex;
 }
 

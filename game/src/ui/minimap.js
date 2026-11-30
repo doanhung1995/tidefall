@@ -12,6 +12,7 @@ export function createMinimap() {
   wrap.style.overflow = 'hidden';
   wrap.style.border = '1px solid rgba(160, 232, 220, 0.22)';
   wrap.style.background = '#0a2a30';
+  wrap.style.display = 'none';
 
   const canvas = document.createElement('canvas');
   canvas.width = 96;
@@ -24,6 +25,7 @@ export function createMinimap() {
   const ctx = canvas.getContext('2d');
 
   function update(world, tide, sites, player, eelsObj, yaw) {
+    wrap.style.display = 'block';
     const size = world.size;
     const scale = canvas.width / size;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -111,5 +113,9 @@ export function createMinimap() {
     ctx.restore();
   }
 
-  return { canvas, wrap, update };
+  function hide() {
+    wrap.style.display = 'none';
+  }
+
+  return { canvas, wrap, update, hide };
 }
