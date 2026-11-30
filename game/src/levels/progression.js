@@ -11,7 +11,10 @@ let state = {
   totalPearls: 0,
   scoreSeconds: 0,
   scorePearls: 0,
+  scorePearlPoints: 0,
   scoreCoral: 0,
+  scoreDamPoints: 0,
+  scoreDamBlocks: 0,
   hearts: 3,
 };
 
@@ -54,7 +57,10 @@ export function resetProgress(baseSeed = 20261128) {
     totalPearls: 0,
     scoreSeconds: 0,
     scorePearls: 0,
+    scorePearlPoints: 0,
     scoreCoral: 0,
+    scoreDamPoints: 0,
+    scoreDamBlocks: 0,
     hearts: 3,
   };
   currentIndex = 0;

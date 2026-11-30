@@ -19,6 +19,10 @@ import {
 import { createKeeper } from './actors/keeper.js';
 import { createEels } from './actors/eels.js';
 import { createHearts } from './game/hearts.js';
+import { createBanner } from './ui/banner.js';
+import { createObjective } from './ui/objective.js';
+import { createMinimap } from './ui/minimap.js';
+import { createDam } from './world/dam.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
@@ -51,6 +55,10 @@ let firstPearlSpoken = (progress.totalPearls || 0) > 0;
 let advancing = false;
 
 const hearts = createHearts(progress.hearts ?? 3);
+const banner = createBanner(audio);
+const objective = createObjective();
+const minimap = createMinimap();
+const dam = createDam();
 
 const controls = createControls(canvas, camera, {
   onLockChange(locked) {
@@ -113,7 +121,10 @@ const game = createGame({
   startingScore: {
     seconds: progress.scoreSeconds || 0,
     pearls: progress.scorePearls || 0,
+    pearlPoints: progress.scorePearlPoints || 0,
     coral: progress.scoreCoral || 0,
+    damPoints: progress.scoreDamPoints || 0,
+    damBlocks: progress.scoreDamBlocks || 0,
   },
 });
 
@@ -199,7 +210,7 @@ try {
 } catch (e) {}
 ui.setHotbar(game.inventory, game.selected);
 ui.setPearls(game.rules.pearls);
-ui.setScore(game.score);
+ui.setScore(game.score, level.id);
 ui.setTide(game.tide);
 ui.setBreath(1, false, false);
 
@@ -235,7 +246,10 @@ function endRun(won) {
     fresh,
     seconds: game.score.seconds,
     pearls: game.rules.pearls,
+    pearlPoints: game.score.pearlPoints,
     coral: game.score.coral,
+    damPoints: game.score.damPoints,
+    damBlocks: game.score.damBlocks,
   });
   // Reset progress for next fresh run.
   resetProgress(baseSeed);
@@ -255,13 +269,22 @@ function frame(now) {
     camera.position.set(player.x, player.y + player.eye, player.z);
     headWet = game.tide.isHeadWet(camera.position);
     game.update(dt, player, headWet);
-    if (game.tide.rose) shake = 0.85;
+    if (game.tide.rose) {
+      shake = 0.85;
+      banner.show('THE SEA CLIMBS \u00b7 ' + game.tide.target + ' M', 'tide');
+      const dry = dam.countDryPocket(world, game.tide);
+      if (dry > 0) {
+        game.score.addDam(dry, level.id);
+        setTimeout(() => banner.show('DAM HOLDING \u00b7 ' + dry + ' DRY BLOCKS', 'coral'), 900);
+      }
+    }
     if (action.breaks > 0) game.breakBlock();
     if (action.places > 0) game.placeBlock(player);
 
     // Hearts / eels.
     if (level.eels) {
       const hits = eels.update(dt, true, player, world, game.tide, hearts, () => {});
+      if (hits > 0) banner.show('EEL BITE', 'splash');
       if (hits > 0 && hearts.dead) endRun(false);
     } else {
       eels.update(dt, false, player, world, game.tide, hearts, () => {});
@@ -269,9 +292,9 @@ function frame(now) {
 
     // Keeper triggers.
     keeper.update(dt, now / 1000);
-    if (!firstCoralSpoken && game.score.coral > lastCoral) {
-      // detect new coral
-      if (game.score.coral > lastCoral) {
+    if (game.score.coral > lastCoral) {
+      banner.show('CORAL BLOOMS', 'coral');
+      if (!firstCoralSpoken) {
         firstCoralSpoken = true;
         keeper.speak('firstCoral');
       }
@@ -281,6 +304,7 @@ function frame(now) {
     if (game.rules.pearls > lastPearls) {
       lastPearls = game.rules.pearls;
       ui.flash();
+      banner.show('PEARL ' + game.rules.pearls + ' / ' + WORLD.pearls, 'pearl');
       if (!firstPearlSpoken && game.rules.pearls >= 1) {
         firstPearlSpoken = true;
         keeper.speak('firstPearl');
@@ -298,6 +322,9 @@ function frame(now) {
       }
     }
 
+    objective.set(level.intro, level.goal, game.rules.pearls - (level.id - 1) * 2, level.pearls);
+    minimap.update(world, game.tide, sites, player, eels, controls.yaw());
+
     // Level advance every 2 pearls.
     const targetPearls = level.id * 2;
     if (!advancing && game.rules.pearls >= targetPearls && level.id < LEVELS.length) {
@@ -306,7 +333,10 @@ function frame(now) {
         totalPearls: game.rules.pearls,
         scoreSeconds: game.score.seconds,
         scorePearls: game.score.pearls,
+        scorePearlPoints: game.score.pearlPoints,
         scoreCoral: game.score.coral,
+        scoreDamPoints: game.score.damPoints,
+        scoreDamBlocks: game.score.damBlocks,
         hearts: hearts.hearts,
       });
       saveProgress(getState());
@@ -340,7 +370,7 @@ function frame(now) {
   ui.setHotbar(game.inventory, game.selected);
   ui.setTide(game.tide);
   ui.setPearls(game.rules.pearls);
-  ui.setScore(game.score);
+  ui.setScore(game.score, level.id);
   ui.setBreath(game.rules.breathPct, headWet, game.rules.over);
   renderHearts();
   ui.toast(game.takeMessage());

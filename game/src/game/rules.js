@@ -4,7 +4,7 @@
 
 import { RULES, WORLD } from '../config.js';
 
-export function createRules({ tide, score, startingPearls = 0 }) {
+export function createRules({ tide, score, startingPearls = 0, tideMultiplier = 1 }) {
   let breath = RULES.breath;
   let pearls = startingPearls;
   let state = 'playing'; // 'playing' | 'won' | 'lost'
@@ -29,7 +29,7 @@ export function createRules({ tide, score, startingPearls = 0 }) {
   function collectPearl() {
     if (state !== 'playing') return { count: pearls, fell: 0, spare: 0 };
     pearls += 1;
-    score.addPearl();
+    score.addPearl(tideMultiplier);
     const push = tide.pushBack(WORLD.pearlPush);
     if (pearls >= WORLD.pearls) {
       state = 'won';

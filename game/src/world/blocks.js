@@ -16,7 +16,7 @@ export const BLOCKS = {
   [AIR]: { name: 'air', solid: false },
   [SAND]: { name: 'Warm Sand', faces: { top: 'sand', side: 'sand', bottom: 'sand' }, solid: true },
   [GRASS]: {
-    name: 'Tide Grass',
+    name: 'Turf',
     faces: { top: 'grass_top', side: 'grass_side', bottom: 'dirt' },
     solid: true,
   },
@@ -27,7 +27,7 @@ export const BLOCKS = {
     faces: { top: 'log_top', side: 'log_side', bottom: 'log_top' },
     solid: true,
   },
-  [LEAVES]: { name: 'Salt Leaves', faces: { top: 'leaves', side: 'leaves', bottom: 'leaves' }, solid: true },
+  [LEAVES]: { name: 'Kelp Brick', faces: { top: 'leaves', side: 'leaves', bottom: 'leaves' }, solid: true },
   [CORAL]: {
     name: 'Living Coral',
     faces: { top: 'coral', side: 'coral', bottom: 'coral' },

@@ -113,7 +113,7 @@ export function createUI(atlas, { onStart, onRestart }) {
       overlay.classList.remove('paused');
       this.showHud();
     },
-    showResult({ won, score, best, fresh, seconds, pearls, coral }) {
+    showResult({ won, score, best, fresh, seconds, pearls, pearlPoints, coral, damPoints, damBlocks }) {
       overlay.classList.remove('hidden', 'paused');
       overlay.classList.add('ended');
       startCard.hidden = true;
@@ -129,8 +129,9 @@ export function createUI(atlas, { onStart, onRestart }) {
         : 'Your air ran out under the line. A sealed coral pocket would have kept you dry down there.';
       document.getElementById('result-lines').innerHTML = [
         ['Seconds survived', String(seconds)],
-        [`Pearls × ${RULES.pearlScore}`, `${pearls * RULES.pearlScore}`],
-        [`Coral grown × ${RULES.coralScore}`, `${coral}`],
+        ['Pearls (combo)', String(pearlPoints ?? pearls * RULES.pearlScore)],
+        [`Coral grown × ${RULES.coralScore}`, String(coral * RULES.coralScore)],
+        ['Dam bonus', String(damPoints ?? 0)],
       ]
         .map(([label, value]) => `<div class="result-line"><span>${label}</span><b>${value}</b></div>`)
         .join('');
@@ -170,9 +171,9 @@ export function createUI(atlas, { onStart, onRestart }) {
       pearlValue.textContent = `${count} / ${WORLD.pearls}`;
       pips.forEach((pip, index) => pip.classList.toggle('on', index < count));
     },
-    setScore(score) {
+    setScore(score, multiplier = 1) {
       scoreValue.textContent = String(score.total);
-      scoreNote.textContent = `${score.seconds}s · ${score.pearls} pearls · ${score.coral} coral`;
+      scoreNote.textContent = `${score.seconds}s \u00b7 ${score.pearls} pearls \u00b7 ${score.coral} coral \u00b7 \u00d7${multiplier}`;
     },
     setBreath(pct, wet, over) {
       const clamped = Math.max(0, Math.min(1, pct));

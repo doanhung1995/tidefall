@@ -21,7 +21,7 @@ export function createGame({ world, spawn, sites, scene, camera, water, waterMas
   const materials = createMaterials(atlas);
   const tide = createTide(world, level || {});
   const score = createScore(startingScore);
-  const rules = createRules({ tide, score, startingPearls });
+  const rules = createRules({ tide, score, startingPearls, tideMultiplier: (level?.id || 1) });
   const coral = createCoral(world, tide);
   const erosion = createErosion(world, tide, (x, y, z) => coral.isPending(x, y, z));
   const beacons = createPearlBeacons(scene, sites);
