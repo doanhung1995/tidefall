@@ -3,10 +3,10 @@
 
 import { RULES } from '../config.js';
 
-export function createScore() {
-  let seconds = 0;
-  let pearls = 0;
-  let coral = 0;
+export function createScore(initial = {}) {
+  let seconds = initial.seconds || 0;
+  let pearls = initial.pearls || 0;
+  let coral = initial.coral || 0;
   let frozen = false;
 
   return {

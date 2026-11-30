@@ -4,9 +4,9 @@
 
 import { RULES, WORLD } from '../config.js';
 
-export function createRules({ tide, score }) {
+export function createRules({ tide, score, startingPearls = 0 }) {
   let breath = RULES.breath;
-  let pearls = 0;
+  let pearls = startingPearls;
   let state = 'playing'; // 'playing' | 'won' | 'lost'
   let lastEvent = '';
 

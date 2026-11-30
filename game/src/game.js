@@ -17,11 +17,11 @@ import { buildChunkGeometry } from './render/mesher.js';
 import { playerBox } from './player/physics.js';
 import { raycastBlocks } from './world/raycast.js';
 
-export function createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas, audio }) {
+export function createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas, audio, level, startingPearls = 0, startingScore = {} }) {
   const materials = createMaterials(atlas);
-  const tide = createTide(world);
-  const score = createScore();
-  const rules = createRules({ tide, score });
+  const tide = createTide(world, level || {});
+  const score = createScore(startingScore);
+  const rules = createRules({ tide, score, startingPearls });
   const coral = createCoral(world, tide);
   const erosion = createErosion(world, tide, (x, y, z) => coral.isPending(x, y, z));
   const beacons = createPearlBeacons(scene, sites);

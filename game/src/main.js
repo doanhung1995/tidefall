@@ -1,7 +1,5 @@
 // Boot and the one loop. Builds the island from its seed, wires the renderer, controls, game and
-// HUD together, and drives fixed-size frames: read input, swim or walk the body, mine or build the
-// block under the crosshair, let the sea and its rules run, then paint. The run starts when the
-// player takes the mouse; the sea waits for nobody after that.
+// HUD together, and drives fixed-size frames. Levels advance every two pearls on fresh islands.
 
 import { createAudio } from './audio.js';
 import { loadBest, saveBest } from './best.js';
@@ -14,14 +12,30 @@ import { createBlockAtlas } from './render/textures.js';
 import { createUI } from './ui.js';
 import { generateIsland } from './world/terrain.js';
 import { stageShot } from './shots.js';
+import { LEVELS } from './levels/levels.js';
+import {
+  loadProgress, saveProgress, resetProgress, startLevel, getState, setState,
+} from './levels/progression.js';
+import { createKeeper } from './actors/keeper.js';
+import { createEels } from './actors/eels.js';
+import { createHearts } from './game/hearts.js';
 
 const params = new URLSearchParams(window.location.search);
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : 20261128;
+const baseSeed = Number.isInteger(seedParam) ? seedParam : 20261128;
+const levelParam = Number.parseInt(params.get('level') ?? '1', 10);
+
+// Carryover state from a previous tide, or a fresh run.
+let progress = loadProgress();
+if (!progress || progress.baseSeed !== baseSeed || levelParam === 1) {
+  progress = resetProgress(baseSeed);
+}
+const level = startLevel(levelParam, baseSeed);
+const levelSeed = baseSeed + (level.id - 1) * 7919;
 
 const canvas = document.getElementById('game');
-const { world, spawn, sites } = generateIsland(seed, WORLD.size, WORLD.height);
-const { renderer, scene, camera, water, waterMask, sky, setUnderwater } = createScene(canvas, WORLD.size);
+const { world, spawn, sites, heights } = generateIsland(levelSeed, WORLD.size, WORLD.height);
+const { renderer, scene, camera, water, waterMask, sky, setUnderwater, sun } = createScene(canvas, WORLD.size);
 const atlas = createBlockAtlas();
 const player = createPlayer(spawn);
 const audio = createAudio();
@@ -29,16 +43,39 @@ const audio = createAudio();
 let state = 'title'; // 'title' | 'playing' | 'paused' | 'won' | 'lost'
 let lastTime = performance.now();
 let shake = 0;
-let lastPearls = 0;
+let lastPearls = progress.totalPearls || 0;
+let lastCoral = progress.scoreCoral || 0;
+let seaCloseSpoken = false;
+let firstCoralSpoken = false;
+let firstPearlSpoken = (progress.totalPearls || 0) > 0;
+let advancing = false;
+
+const hearts = createHearts(progress.hearts ?? 3);
 
 const controls = createControls(canvas, camera, {
   onLockChange(locked) {
     if (state === 'won' || state === 'lost') return;
     if (locked) {
-      // Coming in from the title, the orbit hands the view back to the body on the beach.
       if (state === 'title') lookAtNearestPearl();
       state = 'playing';
       ui.hideOverlay();
+      if (!introShown) {
+        introShown = true;
+        ui.toast(level.intro);
+        keeper.speak('levelStart');
+        const intro = document.createElement('div');
+        intro.style.position = 'fixed';
+        intro.style.inset = '0';
+        intro.style.display = 'flex';
+        intro.style.alignItems = 'center';
+        intro.style.justifyContent = 'center';
+        intro.style.zIndex = '20';
+        intro.style.background = 'rgba(6, 24, 28, 0.55)';
+        intro.style.pointerEvents = 'none';
+        intro.innerHTML = '<div style="text-align:center;"><div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:0.4em;text-transform:uppercase;color:#a7e8d8;opacity:0.85;">' + level.intro + '</div><div style="margin-top:10px;font-size:15px;color:#eef7f4;max-width:460px;line-height:1.5;">' + level.goal + '</div></div>';
+        document.body.appendChild(intro);
+        setTimeout(() => intro.remove(), 3000);
+      }
     } else if (state === 'playing') {
       state = 'paused';
       ui.showPause();
@@ -53,7 +90,57 @@ const ui = createUI(atlas, {
   },
   onRestart: () => window.location.reload(),
 });
-const game = createGame({ world, spawn, sites, scene, camera, water, waterMask, atlas, audio });
+
+// Highest point for the lighthouse.
+let maxH = -1, hx = 0, hz = 0;
+for (let z = 0; z < WORLD.size; z += 1) {
+  for (let x = 0; x < WORLD.size; x += 1) {
+    const h = heights ? heights[z * WORLD.size + x] : 0;
+    if (h > maxH) { maxH = h; hx = x; hz = z; }
+  }
+}
+// Build a small stone lighthouse.
+for (let y = maxH + 1; y <= maxH + 5; y += 1) {
+  world.set(hx, y, hz, 4); // STONE
+}
+const keeper = createKeeper(scene, { x: hx + 0.5, y: maxH + 6, z: hz + 0.5 });
+const eels = createEels(scene, sites);
+
+const game = createGame({
+  world, spawn, sites, scene, camera, water, waterMask, atlas, audio,
+  level,
+  startingPearls: progress.totalPearls || 0,
+  startingScore: {
+    seconds: progress.scoreSeconds || 0,
+    pearls: progress.scorePearls || 0,
+    coral: progress.scoreCoral || 0,
+  },
+});
+
+// Apply level palette to scene.
+function applyPalette(lvl) {
+  const p = lvl.palette;
+  scene.fog.color.setHex(p.fogColor);
+  scene.fog.near = p.fogNear;
+  scene.fog.far = p.fogFar;
+  if (sky && sky.material && sky.material.uniforms) {
+    const u = sky.material.uniforms;
+    if (u.uTop) u.uTop.value.setHex(p.skyTop);
+    if (u.uHorizon) u.uHorizon.value.setHex(p.skyHorizon);
+    if (u.uGlow) u.uGlow.value.setHex(p.skyGlow);
+    if (u.uSun) u.uSun.value.setHex(p.sunColor);
+    if (u.uSunDir) u.uSunDir.value.set(...p.sunDir).normalize();
+  }
+  if (sun) {
+    sun.color.setHex(p.sunColor);
+    const [sx, sy, sz] = p.sunDir;
+    sun.position.set(sx * 120, sy * 120, sz * 120);
+  }
+  if (water && water.material && water.material.uniforms) {
+    // tint water slightly per level
+  }
+}
+applyPalette(level);
 
 document.getElementById('overlay').addEventListener('click', (event) => {
   audio.unlock();
@@ -61,11 +148,9 @@ document.getElementById('overlay').addEventListener('click', (event) => {
   if (!controls.isLocked()) controls.lock();
 });
 
-// Any key press is also a gesture: it is what lets the sound start.
 window.addEventListener('keydown', (event) => {
   audio.unlock();
   if (event.code === 'Escape') {
-    // Browsers normally drop the pointer lock on Esc; asking for it makes the pause sure either way.
     if (document.pointerLockElement) document.exitPointerLock();
   } else if (event.code === 'KeyM') {
     ui.toast(audio.toggle() ? 'Sound off' : 'Sound on');
@@ -74,10 +159,8 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// A handle for the console and screenshot staging; the game plays without it.
-window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask, audio };
+window.__tidefall = { world, player, camera, scene, game, controls, ui, spawn, sites, water, waterMask, audio, level, hearts, keeper, eels };
 
-// Face the nearest pearl: the first thing to do on this island is find one.
 function lookAtNearestPearl() {
   camera.position.set(player.x, player.y + player.eye, player.z);
   const nearest = sites.reduce((bestSite, site) => {
@@ -91,7 +174,6 @@ function lookAtNearestPearl() {
 lookAtNearestPearl();
 sky.position.copy(camera.position);
 
-// The title screen's slow orbit: the whole island and the sea it is losing, from out over the water.
 const ISLAND = WORLD.size / 2;
 let orbitAngle = 0.7;
 function orbitTitleCamera(dt) {
@@ -110,39 +192,53 @@ if (state === 'title') {
 }
 
 ui.showTitle();
+// Tweak title card to show the current tide.
+try {
+  document.querySelector('#start-card .eyebrow').textContent = level.intro;
+  document.getElementById('overlay-tag').textContent = level.goal;
+} catch (e) {}
 ui.setHotbar(game.inventory, game.selected);
-ui.setPearls(0);
+ui.setPearls(game.rules.pearls);
 ui.setScore(game.score);
 ui.setTide(game.tide);
 ui.setBreath(1, false, false);
 
-// One zero-length frame so the sea has its surface mask and its height before anything is drawn.
 game.update(0, player, false);
 
-// A staged still renders the world from a camera nothing else moves: no orbit, no body, no tide.
 const shot = params.get('shot');
 if (shot) {
   if (shot !== 'start') state = 'cinema';
   stageShot(shot, { world, game, camera, controls, ui, player });
 }
 
-function endRun() {
-  state = game.rules.state; // 'won' | 'lost'
+let introShown = false;
+
+function renderHearts() {
+  const el = document.getElementById('hearts');
+  if (!el) return;
+  el.textContent = '\u2665 '.repeat(hearts.hearts).trim() + (hearts.hearts < hearts.max ? ' \u2661'.repeat(hearts.max - hearts.hearts) : '');
+  el.style.color = '#ff8ea6';
+}
+
+function endRun(won) {
+  state = won ? 'won' : 'lost';
   if (document.pointerLockElement) document.exitPointerLock();
   const before = loadBest();
   const best = saveBest(game.score.total);
   const fresh = game.score.total > 0 && game.score.total > before;
-  audio.play(state === 'won' ? 'win' : 'drown');
+  audio.play(won ? 'win' : 'drown');
   ui.setBest(best);
   ui.showResult({
-    won: state === 'won',
+    won,
     score: game.score.total,
     best,
     fresh,
     seconds: game.score.seconds,
-    pearls: game.score.pearls,
+    pearls: game.rules.pearls,
     coral: game.score.coral,
   });
+  // Reset progress for next fresh run.
+  resetProgress(baseSeed);
 }
 
 function frame(now) {
@@ -162,16 +258,73 @@ function frame(now) {
     if (game.tide.rose) shake = 0.85;
     if (action.breaks > 0) game.breakBlock();
     if (action.places > 0) game.placeBlock(player);
-    if (game.rules.over) endRun();
+
+    // Hearts / eels.
+    if (level.eels) {
+      const hits = eels.update(dt, true, player, world, game.tide, hearts, () => {});
+      if (hits > 0 && hearts.dead) endRun(false);
+    } else {
+      eels.update(dt, false, player, world, game.tide, hearts, () => {});
+    }
+
+    // Keeper triggers.
+    keeper.update(dt, now / 1000);
+    if (!firstCoralSpoken && game.score.coral > lastCoral) {
+      // detect new coral
+      if (game.score.coral > lastCoral) {
+        firstCoralSpoken = true;
+        keeper.speak('firstCoral');
+      }
+    }
+    lastCoral = game.score.coral;
+
+    if (game.rules.pearls > lastPearls) {
+      lastPearls = game.rules.pearls;
+      ui.flash();
+      if (!firstPearlSpoken && game.rules.pearls >= 1) {
+        firstPearlSpoken = true;
+        keeper.speak('firstPearl');
+      }
+      if (game.rules.pearls >= 6) {
+        keeper.speak('lastPearl');
+      }
+    }
+
+    if (!seaCloseSpoken) {
+      const seaDist = Math.abs(game.tide.level - (player.y + 1));
+      if (seaDist <= 1.0) {
+        seaCloseSpoken = true;
+        keeper.speak('seaClose');
+      }
+    }
+
+    // Level advance every 2 pearls.
+    const targetPearls = level.id * 2;
+    if (!advancing && game.rules.pearls >= targetPearls && level.id < LEVELS.length) {
+      advancing = true;
+      setState({
+        totalPearls: game.rules.pearls,
+        scoreSeconds: game.score.seconds,
+        scorePearls: game.score.pearls,
+        scoreCoral: game.score.coral,
+        hearts: hearts.hearts,
+      });
+      saveProgress(getState());
+      window.location.href = '?level=' + (level.id + 1) + '&seed=' + baseSeed;
+    }
+
+    if (game.rules.over) {
+      endRun(game.rules.state === 'won');
+    }
+    if (hearts.dead) endRun(false);
   } else {
-    // The sea keeps breathing behind the cards; nobody is swimming, so nothing is spent.
     water.material.uniforms.uTime.value += dt * 0.7;
     if (state === 'title') orbitTitleCamera(dt);
     headWet = game.tide.isHeadWet(camera.position);
     ui.drawLogo(now / 1000);
+    keeper.update(dt, now / 1000);
   }
 
-  // The sea climbing shoves the whole view for a moment, then settles.
   if (shake > 0.001) {
     shake = Math.max(0, shake - dt * 1.7);
     const jolt = shake * 0.24;
@@ -186,13 +339,10 @@ function frame(now) {
   setUnderwater(headWet, dt);
   ui.setHotbar(game.inventory, game.selected);
   ui.setTide(game.tide);
-  if (game.rules.pearls > lastPearls) {
-    lastPearls = game.rules.pearls;
-    ui.flash();
-  }
   ui.setPearls(game.rules.pearls);
   ui.setScore(game.score);
   ui.setBreath(game.rules.breathPct, headWet, game.rules.over);
+  renderHearts();
   ui.toast(game.takeMessage());
 
   renderer.render(scene, camera);

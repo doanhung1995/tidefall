@@ -5,8 +5,11 @@
 import { WORLD } from '../config.js';
 import { AIR } from './blocks.js';
 
-export function createTide(world) {
+export function createTide(world, options = {}) {
   const size = world.size;
+  const riseSeconds = options.riseSeconds ?? WORLD.riseSeconds;
+  const riseAccel = options.riseAccel ?? WORLD.riseAccel;
+  const minRiseSeconds = options.minRiseSeconds ?? WORLD.minRiseSeconds;
   const height = world.height;
   const area = size * size;
 
@@ -26,8 +29,8 @@ export function createTide(world) {
 
   function delayFor(index) {
     return Math.max(
-      WORLD.minRiseSeconds,
-      WORLD.riseSeconds * Math.pow(WORLD.riseAccel, Math.max(0, index)),
+      minRiseSeconds,
+      riseSeconds * Math.pow(riseAccel, Math.max(0, index)),
     );
   }
 
